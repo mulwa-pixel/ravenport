@@ -1,0 +1,16 @@
+{
+  "name": "ravenport",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace @ravenport/api\" \"npm run dev --workspace @ravenport/web\"",
+    "build": "npm run build --workspace @ravenport/shared && npm run build --workspace @ravenport/api && npm run build --workspace @ravenport/web",
+    "typecheck": "npm run typecheck --workspace @ravenport/shared && npm run typecheck --workspace @ravenport/api && npm run typecheck --workspace @ravenport/web",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}
