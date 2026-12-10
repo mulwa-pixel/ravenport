@@ -2,50 +2,46 @@
 
 **Where commerce finds its way.**
 
-Global multi-category commercial marketplace — two-directional (Listings + Wanted requests).
+Global multi-category commercial marketplace (two-directional: Listings + Wanted).
 
-## What’s included (Phases 1–5 prototype)
+## Full prototype coverage
 
-### Public pages
-- `index.html` — Landing page
-- `explore.html` — Browse listings
-- `wanted.html` — Wanted / demand requests
-- `categories.html` — Marketplace departments
-- `how-it-works.html` — Transaction lifecycle
-- `about.html` — Vision & philosophy
-- `login.html` / `register.html` — Auth screens
+### Public
+- index, explore, wanted, categories, how-it-works, about
+- login, register
 
-### App / Dashboard pages (logged-in experience)
-- `dashboard.html` — Overview & stats
-- `my-listings.html` — Manage your listings
-- `create-listing.html` — Publish what you have
-- `create-wanted.html` — Post what you need
-- `transactions.html` — Full transaction tracker
-- `messages.html` — Negotiation & messaging UI
-- `logistics.html` — Shipments & transport quotes
-- `wallet.html` — Payments & settlement view
-- `profile.html` — Verification & reputation
+### Core marketplace (Phases 1–3)
+- dashboard, my-listings, my-wanted
+- create-listing, create-wanted
+- transactions, messages, offers
 
-## How to use
+### Trust, payments & logistics (Phases 4–5)
+- profile (verification + reputation)
+- wallet
+- logistics
+- disputes
 
-1. Extract the zip
-2. Open the folder in VS Code
-3. Open `index.html` with Live Server (or any browser)
-4. Navigate to **My Marketplace** (dashboard) to see the internal product
+### International + Intelligence (Phases 6–7)
+- international (currency, language, compliance)
+- settings
+- analytics
+- matches (smart matching)
 
-## Deploy (Netlify)
+## Quick start
 
-- Drag the whole folder to Netlify, **or**
-- Connect the GitHub repo → Publish directory = root (leave build command empty)
+1. Extract zip
+2. Open folder in VS Code
+3. Open `index.html` (Live Server recommended)
+4. Go to **My Marketplace** / dashboard to explore the product
 
-## Next real development steps
+## Deploy
 
-- Move to React + TypeScript + Vite
-- Supabase (Auth, PostgreSQL, Storage, Edge Functions)
-- Real payment provider integration
-- Identity verification service
-- Multi-currency & localization
+Netlify: drag folder or connect GitHub repo.  
+Build command: empty · Publish directory: root
+
+## Next (real product)
+
+React + TypeScript + Vite · Supabase · real payments · identity verification · multi-currency rates
 
 ---
-
 © 2026 RAVENPORT

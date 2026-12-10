@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>International — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="dashboard.html">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="profile.html" class="btn btn-primary">Profile</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Account</div>
+        <a href="profile.html">Profile & Verification</a>
+        <a href="settings.html">Settings</a>
+        <a href="international.html" class="active">International</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>International Architecture</h1>
+          <p>Phase 6 — Multi-currency, multi-country, localization and compliance readiness.</p>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="label">Your country</div>
+          <div class="value">Kenya</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Display currency</div>
+          <div class="value">KES</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Interface language</div>
+          <div class="value">English</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Cross-border</div>
+          <div class="value">Enabled</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px;">
+        <div class="card">
+          <h3 style="margin-bottom:14px;">Geography</h3>
+          <p style="color:var(--text-muted);font-size:0.95rem;margin-bottom:16px;">
+            Every account and listing supports country and location. Search and filters can be local, regional or international.
+          </p>
+          <ul style="color:var(--text-muted);font-size:0.93rem;">
+            <li style="padding:5px 0;">Country-specific operations</li>
+            <li style="padding:5px 0;">Regional discovery</li>
+            <li style="padding:5px 0;">International supplier search</li>
+            <li style="padding:5px 0;">Shipping / delivery restrictions awareness</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom:14px;">Currency model</h3>
+          <p style="color:var(--text-muted);font-size:0.95rem;margin-bottom:16px;">
+            The system distinguishes original listing currency, display currency, transaction currency and settlement currency.
+          </p>
+          <ul style="color:var(--text-muted);font-size:0.93rem;">
+            <li style="padding:5px 0;">Multiple currencies supported</li>
+            <li style="padding:5px 0;">Reliable exchange-rate sources</li>
+            <li style="padding:5px 0;">Historical amounts preserved</li>
+            <li style="padding:5px 0;">No silent overwriting of agreed prices</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:28px;">
+        <h3 style="margin-bottom:14px;">Language & localization</h3>
+        <p style="color:var(--text-muted);font-size:0.95rem;margin-bottom:12px;">
+          English is the initial interface language. Additional languages (starting with Swahili) will be introduced progressively. Architecture supports full localization.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <span class="status status-completed">English</span>
+          <span class="status status-pending">Swahili (planned)</span>
+          <span class="status status-pending">French (planned)</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:14px;">Regulatory adaptability</h3>
+        <p style="color:var(--text-muted);font-size:0.95rem;">
+          Each operating country may have different rules for consumer protection, data protection, payments, taxation, import/export, product restrictions and financial crime prevention.
+          RAVENPORT is designed with a country-aware compliance framework. International availability does not automatically mean every transaction type is available in every country.
+        </p>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
