@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wallet & Payments — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="dashboard.html" class="active">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="profile.html" class="btn btn-primary">Profile</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Operations</div>
+        <a href="logistics.html">Logistics</a>
+        <a href="wallet.html" class="active">Wallet & Payments</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Commerce</div>
+        <a href="transactions.html">Transactions</a>
+        <a href="messages.html">Messages</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>Wallet & Payments</h1>
+          <p>Payment initiation, confirmation, fees and settlement — powered by licensed providers.</p>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="label">Available balance</div>
+          <div class="value">KES 128,400</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Pending settlement</div>
+          <div class="value">KES 360,000</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Fees (30 days)</div>
+          <div class="value">KES 18,250</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Currencies</div>
+          <div class="value">KES · USD</div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Recent payment activity</h3>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Transaction</th>
+              <th>Type</th>
+              <th>Amount</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>10 Dec 2026</td>
+              <td>RVN-24091</td>
+              <td>Incoming (pending)</td>
+              <td>KES 360,000</td>
+              <td><span class="status status-pending">Awaiting confirmation</span></td>
+            </tr>
+            <tr>
+              <td>08 Dec 2026</td>
+              <td>RVN-24087</td>
+              <td>Incoming</td>
+              <td>KES 52,000</td>
+              <td><span class="status status-completed">Settled</span></td>
+            </tr>
+            <tr>
+              <td>05 Dec 2026</td>
+              <td>RVN-24082</td>
+              <td>Incoming</td>
+              <td>USD 299</td>
+              <td><span class="status status-completed">Settled</span></td>
+            </tr>
+            <tr>
+              <td>02 Dec 2026</td>
+              <td>Platform fee</td>
+              <td>Fee</td>
+              <td>KES 3,900</td>
+              <td><span class="status status-completed">Deducted</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top:24px;">
+        <h3 style="margin-bottom:12px;">Payment methods</h3>
+        <p style="color:var(--text-muted);margin-bottom:16px;">M-Pesa, bank transfer, card and international options will be available through licensed partners. RAVENPORT does not hold customer funds without proper authorization.</p>
+        <button class="btn btn-outline">Add payment method</button>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

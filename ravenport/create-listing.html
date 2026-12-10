@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Listing — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="dashboard.html">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="dashboard.html" class="btn btn-ghost">← Back</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Marketplace</div>
+        <a href="dashboard.html">Overview</a>
+        <a href="my-listings.html">My Listings</a>
+        <a href="create-listing.html" class="active">+ New Listing</a>
+        <a href="create-wanted.html">+ New Wanted</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Commerce</div>
+        <a href="transactions.html">Transactions</a>
+        <a href="messages.html">Messages</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>Create a listing</h1>
+          <p>Publish what you have — products, services, digital assets, property or opportunities.</p>
+        </div>
+      </div>
+
+      <div class="form-card form-wide">
+        <form>
+          <div class="form-group">
+            <label>Category</label>
+            <select required>
+              <option value="">Select department</option>
+              <option>Agriculture & Commodities</option>
+              <option>General Merchandise</option>
+              <option>Services</option>
+              <option>Digital Marketplace</option>
+              <option>Property & Establishments</option>
+              <option>Business Opportunities</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Title</label>
+            <input type="text" placeholder="e.g. Grade A Avocados — 5 tonnes available" required />
+          </div>
+
+          <div class="form-group">
+            <label>Description</label>
+            <textarea placeholder="Describe quantity, quality, condition, specifications..."></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Price</label>
+              <input type="text" placeholder="e.g. 180" />
+            </div>
+            <div class="form-group">
+              <label>Currency</label>
+              <select>
+                <option>KES</option>
+                <option>USD</option>
+                <option>EUR</option>
+                <option>UGX</option>
+                <option>TZS</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Unit</label>
+              <input type="text" placeholder="per kg / per tonne / fixed / etc." />
+            </div>
+            <div class="form-group">
+              <label>Quantity available</label>
+              <input type="text" placeholder="e.g. 5 tonnes" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Country</label>
+              <select>
+                <option>Kenya</option>
+                <option>Uganda</option>
+                <option>Tanzania</option>
+                <option>Rwanda</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Location / City</label>
+              <input type="text" placeholder="e.g. Murang'a" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Photos / Documents</label>
+            <input type="file" multiple accept="image/*,.pdf" style="padding:10px;background:var(--bg);border:1px dashed var(--border);border-radius:10px;width:100%;color:var(--text-muted);" />
+          </div>
+
+          <div style="display:flex;gap:12px;margin-top:28px;">
+            <button type="submit" class="btn btn-primary btn-lg">Publish listing</button>
+            <button type="button" class="btn btn-outline btn-lg">Save as draft</button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

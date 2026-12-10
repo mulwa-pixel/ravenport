@@ -2,69 +2,49 @@
 
 **Where commerce finds its way.**
 
-RAVENPORT is a global multi-category commercial marketplace connecting buyers, sellers, service providers, transporters and opportunities.
+Global multi-category commercial marketplace — two-directional (Listings + Wanted requests).
 
-- **Initial market:** Kenya  
-- **Long-term:** International  
-- **Core model:** Two-directional marketplace (Listings + Wanted requests)
+## What’s included (Phases 1–5 prototype)
 
-## Pages
+### Public pages
+- `index.html` — Landing page
+- `explore.html` — Browse listings
+- `wanted.html` — Wanted / demand requests
+- `categories.html` — Marketplace departments
+- `how-it-works.html` — Transaction lifecycle
+- `about.html` — Vision & philosophy
+- `login.html` / `register.html` — Auth screens
 
-| File | Description |
-|------|-------------|
-| `index.html` | Landing page |
-| `explore.html` | Browse listings |
-| `wanted.html` | Wanted / demand requests |
-| `categories.html` | Marketplace departments |
-| `how-it-works.html` | Transaction lifecycle |
-| `about.html` | Vision & philosophy |
-| `login.html` / `register.html` | Auth screens (demo) |
+### App / Dashboard pages (logged-in experience)
+- `dashboard.html` — Overview & stats
+- `my-listings.html` — Manage your listings
+- `create-listing.html` — Publish what you have
+- `create-wanted.html` — Post what you need
+- `transactions.html` — Full transaction tracker
+- `messages.html` — Negotiation & messaging UI
+- `logistics.html` — Shipments & transport quotes
+- `wallet.html` — Payments & settlement view
+- `profile.html` — Verification & reputation
 
-## Tech
+## How to use
 
-- Pure HTML, CSS, JavaScript (no build step required)
-- Mobile-first responsive design
-- Ready for future upgrade to React + Supabase
+1. Extract the zip
+2. Open the folder in VS Code
+3. Open `index.html` with Live Server (or any browser)
+4. Navigate to **My Marketplace** (dashboard) to see the internal product
 
-## Local development
+## Deploy (Netlify)
 
-1. Open the folder in VS Code
-2. Install the **Live Server** extension (optional but recommended)
-3. Right-click `index.html` → **Open with Live Server**
+- Drag the whole folder to Netlify, **or**
+- Connect the GitHub repo → Publish directory = root (leave build command empty)
 
-Or simply open `index.html` in your browser.
+## Next real development steps
 
-## Deploy to Netlify
-
-### Option A – Drag & Drop (fastest)
-1. Go to [https://app.netlify.com](https://app.netlify.com)
-2. Drag the entire `ravenport` folder onto the Netlify dashboard
-
-### Option B – From GitHub (recommended)
-1. Push this repo to GitHub
-2. In Netlify → **Add new site** → **Import an existing project**
-3. Connect the GitHub repo
-4. Build settings:
-   - **Build command:** *(leave empty)*
-   - **Publish directory:** `.` (or leave as root)
-5. Deploy
-
-## Project structure
-
-```
-ravenport/
-├── index.html
-├── explore.html
-├── wanted.html
-├── categories.html
-├── how-it-works.html
-├── about.html
-├── login.html
-├── register.html
-├── styles.css
-├── app.js
-└── README.md
-```
+- Move to React + TypeScript + Vite
+- Supabase (Auth, PostgreSQL, Storage, Edge Functions)
+- Real payment provider integration
+- Identity verification service
+- Multi-currency & localization
 
 ---
 

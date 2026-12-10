@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Post Wanted Request — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="dashboard.html">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="dashboard.html" class="btn btn-ghost">← Back</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Marketplace</div>
+        <a href="dashboard.html">Overview</a>
+        <a href="my-listings.html">My Listings</a>
+        <a href="create-listing.html">+ New Listing</a>
+        <a href="create-wanted.html" class="active">+ New Wanted</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>Post a Wanted request</h1>
+          <p>Tell the marketplace what you need. Suppliers will respond with offers and quotations.</p>
+        </div>
+      </div>
+
+      <div class="form-card form-wide">
+        <form>
+          <div class="form-group">
+            <label>Category</label>
+            <select required>
+              <option value="">Select department</option>
+              <option>Agriculture & Commodities</option>
+              <option>General Merchandise</option>
+              <option>Services</option>
+              <option>Digital Marketplace</option>
+              <option>Property & Establishments</option>
+              <option>Business Opportunities</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>What do you need?</label>
+            <input type="text" placeholder="e.g. 10 tonnes of Grade 1 maize" required />
+          </div>
+
+          <div class="form-group">
+            <label>Detailed requirements</label>
+            <textarea placeholder="Quality specs, preferred origin, packaging, delivery conditions..."></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Budget / Target price</label>
+              <input type="text" placeholder="e.g. KES 2.5M or negotiable" />
+            </div>
+            <div class="form-group">
+              <label>Quantity needed</label>
+              <input type="text" placeholder="e.g. 10 tonnes" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Delivery location</label>
+              <input type="text" placeholder="City / region / country" />
+            </div>
+            <div class="form-group">
+              <label>Required timeframe</label>
+              <input type="text" placeholder="e.g. Within 14 days" />
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;margin-top:28px;">
+            <button type="submit" class="btn btn-primary btn-lg">Publish Wanted request</button>
+            <button type="button" class="btn btn-outline btn-lg">Save as draft</button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
