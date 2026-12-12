@@ -84,6 +84,15 @@ export async function createLiveListing(params: {
     .single();
 
   if (error) throw error;
+
+  await supabase.from('audit_logs').insert({
+    actor_user_id: params.userId,
+    entity_table: 'listings',
+    entity_id: data.id,
+    action: 'LISTING_PUBLISHED',
+    payload_snapshot: { reference_code: refCode, title: params.title },
+  });
+
   return data;
 }
 
@@ -147,6 +156,48 @@ export async function createLiveWantedRequest(params: {
       delivery_location: params.deliveryLocation,
       required_by_date: params.requiredByDate,
       status: 'open',
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  await supabase.from('audit_logs').insert({
+    actor_user_id: params.userId,
+    entity_table: 'wanted_requests',
+    entity_id: data.id,
+    action: 'WANTED_REQUEST_PUBLISHED',
+    payload_snapshot: { reference_code: refCode, title: params.title },
+  });
+
+  return data;
+}
+
+export async function createLiveOffer(params: {
+  senderUserId: string;
+  recipientUserId: string;
+  wantedRequestId?: string;
+  listingId?: string;
+  quantity: number;
+  unitPrice: number;
+  currency: CurrencyCode;
+  deliveryTerms: string;
+  notes: string;
+}) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('offers')
+    .insert({
+      sender_user_id: params.senderUserId,
+      recipient_user_id: params.recipientUserId,
+      wanted_request_id: params.wantedRequestId || null,
+      listing_id: params.listingId || null,
+      offered_quantity: params.quantity,
+      offered_unit_price: params.unitPrice,
+      currency_code: params.currency,
+      delivery_terms: params.deliveryTerms,
+      notes: params.notes,
+      status: 'pending',
     })
     .select()
     .single();
@@ -229,6 +280,65 @@ export async function updateLiveTransactionStage(
     action: `STAGE_${nextStage.toUpperCase()}`,
     payload_snapshot: { nextStage, timestamp: new Date().toISOString() },
   });
+}
+
+export async function recordLicensedPaymentAttempt(params: {
+  transactionId: string;
+  provider: string;
+  paymentMethod: string;
+  amount: number;
+  currency: CurrencyCode;
+  reference: string;
+}) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('payment_attempts')
+    .insert({
+      transaction_id: params.transactionId,
+      provider: params.provider,
+      payment_method: params.paymentMethod,
+      amount: params.amount,
+      currency_code: params.currency,
+      status: 'pending_provider',
+      provider_reference: params.reference,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function createLiveShipment(params: {
+  transactionId: string;
+  transporterUserId: string;
+  trackingCode: string;
+  origin: string;
+  destination: string;
+  cargo: string;
+  transportFee: number;
+  currency: CurrencyCode;
+}) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('shipments')
+    .insert({
+      transaction_id: params.transactionId,
+      transporter_user_id: params.transporterUserId,
+      tracking_code: params.trackingCode,
+      origin_address: params.origin,
+      destination_address: params.destination,
+      cargo_details: params.cargo,
+      transport_fee: params.transportFee,
+      currency_code: params.currency,
+      status: 'in_transit',
+      estimated_arrival: new Date(Date.now() + 86400000).toISOString(),
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
 }
 
 export async function fetchLiveTransactions(userId: string): Promise<CommercialTransaction[] | null> {

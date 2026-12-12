@@ -48,7 +48,19 @@ import {
 } from './types/ravenport';
 import { AuthModal } from './components/AuthModal';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
-import { createLiveListing, createLiveTransaction, createLiveWantedRequest, fetchLiveListings, fetchLiveTransactions, fetchLiveWantedRequests, updateLiveTransactionStage } from './services/ravenportDb';
+import {
+  createLiveListing,
+  createLiveOffer,
+  createLiveShipment,
+  createLiveTransaction,
+  createLiveWantedRequest,
+  fetchLiveListings,
+  fetchLiveTransactions,
+  fetchLiveWantedRequests,
+  recordLicensedPaymentAttempt,
+  updateLiveTransactionStage,
+} from './services/ravenportDb';
+import { computeOpportunityMatches, COUNTRY_COMPLIANCE_RULES } from './services/ravenportIntelligence';
 import type { User } from '@supabase/supabase-js';
 
 
@@ -164,14 +176,40 @@ export default function App() {
     });
   }, [wantedRequests, selectedDept, searchQuery]);
 
-  // Initiate a Facilitated Transaction from a Listing
-  const handleInitiateTransaction = (listing: MarketplaceListing, qty: number) => {
+  // Initiate a Facilitated Transaction from a Listing (persists to PostgreSQL when authenticated)
+  const handleInitiateTransaction = async (listing: MarketplaceListing, qty: number) => {
     const subtotal = listing.unitPrice * qty;
     const fee = Math.round(subtotal * 0.02 * 100) / 100;
     const ref = `RVP-2026-${listing.countryCode}-${Math.floor(10000 + Math.random() * 89999)}`;
+
+    let persistedId = `tx-${Date.now()}`;
+    let persistedRef = ref;
+
+    if (currentUser) {
+      try {
+        const dbTx = await createLiveTransaction({
+          buyerUserId: currentUser.id,
+          sellerUserId: currentUser.id,
+          workflowType: listing.workflowType,
+          currency: listing.originalCurrency,
+          subtotal,
+          platformFee: fee,
+          origin: listing.location,
+          destination: 'Nairobi Commercial Hub, Kenya',
+          itemTitle: listing.title,
+        });
+        if (dbTx) {
+          persistedId = String(dbTx.id);
+          persistedRef = String(dbTx.transaction_reference || ref);
+        }
+      } catch {
+        // Fallback smoothly to local state if offline
+      }
+    }
+
     const newTx: CommercialTransaction = {
-      id: `tx-${Date.now()}`,
-      reference: ref,
+      id: persistedId,
+      reference: persistedRef,
       title: `${qty} ${listing.unit} — ${listing.title}`,
       counterparty: listing.sellerName,
       roleInDeal: 'Buyer',
@@ -187,19 +225,39 @@ export default function App() {
       auditTrail: [
         {
           time: 'Just now',
-          event: `Transaction ${ref} created under ${listing.workflowType.toUpperCase()} workflow`,
-          actor: 'Ravenport Engine',
+          event: `Transaction ${persistedRef} created under ${listing.workflowType.toUpperCase()} workflow`,
+          actor: currentUser ? 'Supabase + Engine' : 'Ravenport Engine',
         },
       ],
     };
     setTransactions([newTx, ...transactions]);
     setSelectedListing(null);
     setActiveNav('transactions');
-    notify(`Transaction ${ref} initiated with auditable agreement & escrow readiness.`);
+    notify(`Transaction ${persistedRef} initiated with auditable agreement & escrow readiness.`);
   };
 
-  // Advance Transaction Lifecycle Step (Section 5)
-  const advanceTransactionStage = (txId: string) => {
+  // Advance Transaction Lifecycle Step (Section 5 + PostgreSQL persistence)
+  const advanceTransactionStage = async (txId: string) => {
+    const targetTx = transactions.find((t) => t.id === txId);
+    const order: LifecycleStage[] = [
+      'agreement',
+      'payment_initiated',
+      'payment_confirmed',
+      'fulfilment',
+      'completion_confirmed',
+      'settled',
+    ];
+    if (targetTx && currentUser) {
+      const idx = order.indexOf(targetTx.stage);
+      if (idx >= 0 && idx < order.length - 1) {
+        const nextStage = order[idx + 1];
+        try {
+          await updateLiveTransactionStage(txId, currentUser.id, nextStage);
+        } catch {
+          // Keep local state updated
+        }
+      }
+    }
     setTransactions((prev) =>
       prev.map((tx) => {
         if (tx.id !== txId) return tx;
@@ -276,7 +334,7 @@ export default function App() {
   };
 
   // Publish New Listing or Wanted Request
-  const handlePublishSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handlePublishSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const dept = fd.get('department') as DepartmentSlug;
@@ -288,12 +346,48 @@ export default function App() {
     const currency = fd.get('currency') as CurrencyCode;
     const location = String(fd.get('location'));
 
+    const wfType =
+      dept === 'agriculture'
+        ? 'agricultural'
+        : dept === 'digital'
+        ? 'digital'
+        : dept === 'services'
+        ? 'service'
+        : dept === 'property'
+        ? 'property'
+        : 'physical';
+
     if (showPublishModal === 'listing') {
+      let id = `lst-${Date.now()}`;
+      let refCode = `RVP-LST-${Math.floor(1050 + Math.random() * 8900)}`;
+      if (currentUser) {
+        try {
+          const created = await createLiveListing({
+            userId: currentUser.id,
+            department: dept,
+            workflowType: wfType,
+            title,
+            description,
+            quantity: qty,
+            unit,
+            unitPrice: price,
+            currency,
+            location,
+            sellerName: currentUser.email || 'Verified RAVENPORT Seller',
+          });
+          if (created) {
+            id = String(created.id);
+            refCode = String(created.reference_code || refCode);
+          }
+        } catch {
+          // Fallback to local state
+        }
+      }
       const newListing: MarketplaceListing = {
-        id: `lst-${Date.now()}`,
-        referenceCode: `RVP-LST-${Math.floor(1050 + Math.random() * 8900)}`,
+        id,
+        referenceCode: refCode,
         department: dept,
-        workflowType: dept === 'agriculture' ? 'agricultural' : dept === 'digital' ? 'digital' : dept === 'services' ? 'service' : dept === 'property' ? 'property' : 'physical',
+        workflowType: wfType,
         title,
         description,
         quantityAvailable: qty,
@@ -304,7 +398,7 @@ export default function App() {
         countryCode: 'KE',
         countryName: 'Kenya',
         crossBorder: true,
-        sellerName: 'Your Commercial Account',
+        sellerName: currentUser?.email || 'Your Commercial Account',
         sellerRoles: activeRoles,
         verified: true,
         reputation: 5.0,
@@ -315,9 +409,34 @@ export default function App() {
       setListings([newListing, ...listings]);
       notify(`Listing ${newListing.referenceCode} published to RAVENPORT.`);
     } else if (showPublishModal === 'wanted') {
+      let id = `wnt-${Date.now()}`;
+      let refCode = `RVP-WNT-${Math.floor(410 + Math.random() * 580)}`;
+      const deadline = String(fd.get('deadline') || '2026-12-30');
+      if (currentUser) {
+        try {
+          const created = await createLiveWantedRequest({
+            userId: currentUser.id,
+            department: dept,
+            title,
+            qualitySpecs: description,
+            quantity: qty,
+            unit,
+            targetBudget: price,
+            currency,
+            deliveryLocation: location,
+            requiredByDate: deadline,
+          });
+          if (created) {
+            id = String(created.id);
+            refCode = String(created.reference_code || refCode);
+          }
+        } catch {
+          // Fallback to local state
+        }
+      }
       const newWanted: WantedRequest = {
-        id: `wnt-${Date.now()}`,
-        referenceCode: `RVP-WNT-${Math.floor(410 + Math.random() * 580)}`,
+        id,
+        referenceCode: refCode,
         department: dept,
         title,
         qualitySpecs: description,
@@ -327,8 +446,8 @@ export default function App() {
         currency,
         deliveryLocation: location,
         countryName: 'Kenya',
-        requiredByDate: String(fd.get('deadline') || '2026-12-30'),
-        buyerName: 'Your Commercial Account',
+        requiredByDate: deadline,
+        buyerName: currentUser?.email || 'Your Commercial Account',
         buyerVerified: true,
         offersCount: 0,
         status: 'open',
@@ -748,6 +867,52 @@ export default function App() {
                       </div>
                     );
                   })}
+                </div>
+              </div>
+            </section>
+
+            {/* Phase 6 & 7: Automated Wanted-to-Listing Matching & Country Compliance */}
+            <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-slate-900">
+                    Automated Supply–Demand Matches (Phase 7 Engine)
+                  </h3>
+                  <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full">
+                    Live Matching
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {computeOpportunityMatches(wantedRequests, listings)
+                    .slice(0, 3)
+                    .map((m, idx) => (
+                      <div key={idx} className="p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-900">{m.listing.title}</span>
+                          <span className="font-mono font-bold text-emerald-700">{m.score}% fit</span>
+                        </div>
+                        <p className="text-slate-600">Matches Request: <strong>{m.wanted.title}</strong></p>
+                        <p className="text-[11px] text-slate-500">{m.reasons.join(' • ')}</p>
+                      </div>
+                    ))}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                <h3 className="text-base font-bold text-slate-900">
+                  Regional Corridors & Country Compliance (Phase 6)
+                </h3>
+                <div className="space-y-2.5">
+                  {COUNTRY_COMPLIANCE_RULES.map((c) => (
+                    <div key={c.code} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-900">{c.country}</span>
+                        <span className="font-mono text-emerald-700 font-semibold">{c.currency}</span>
+                      </div>
+                      <p className="text-slate-700"><strong>Rails:</strong> {c.payments}</p>
+                      <p className="text-slate-500">{c.complianceNote}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
             </section>
