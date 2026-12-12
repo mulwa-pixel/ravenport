@@ -1,62 +1,19 @@
-# RAVENPORT — The Global Exchange
+# RAVENPORT — Master Blueprint v1.0
+**Where commerce finds its way.**
 
-RAVENPORT is a web-first, international, multi-category commercial exchange.
-This repository is a substantial foundation for the platform: React web app,
-NestJS API, PostgreSQL/Supabase schema, local development configuration,
-and engineering documentation.
+International Commercial Marketplace & Transaction Facilitation Network  
+- **Initial Operating Market:** Kenya  
+- **Long-Term Market:** International  
+- **Repository:** `https://github.com/mulwa-pixel/ravenport`
 
-## Architecture
+## Architecture Included in This Package
+1. **Frontend (`src/`)**: React 18, TypeScript, Vite, and Tailwind CSS implementing all 10 core navigation modules (`Home`, `Explore`, `Categories`, `Wanted`, `Messages`, `My Marketplace`, `Transactions`, `Logistics`, `Wallet & Payments`, `Profile`), two-directional commerce (`What I Have` + `What I Need`), multi-role account switching, and live multi-currency conversion (`KES`, `USD`, `EUR`, `GBP`, `UGX`, `TZS`, `AED`).
+2. **Database Foundation (`supabase/migrations/001_ravenport_core_schema.sql`)**: Complete PostgreSQL schema for all 30 core entities (`users`, `user_profiles`, `businesses`, `business_members`, `roles`, `countries`, `currencies`, `categories`, `listings`, `listing_images`, `listing_locations`, `wanted_requests`, `offers`, `conversations`, `messages`, `transactions`, `transaction_items`, `transaction_agreements`, `payment_attempts`, `payment_records`, `settlements`, `shipments`, `delivery_evidence`, `verification_records`, `disputes`, `reviews`, `notifications`, `platform_fees`, `audit_logs`), Row Level Security (RLS), and database triggers enforcing immutability on financial ledger tables.
+3. **Seed Data (`supabase/seed.sql`)**: Initial Kenya & East Africa/International currency and country corridors.
 
-- `apps/web`: React + TypeScript + Vite frontend
-- `apps/api`: NestJS REST API
-- `database/migrations`: versioned PostgreSQL migrations
-- `docs`: architecture, security, domain and delivery notes
-- `infra`: local development configuration
-
-## Prerequisites
-
-- Node.js 22 LTS
-- npm 10+
-- Git
-- Supabase project (for hosted Auth, PostgreSQL and Storage)
-- Docker Desktop is optional for local services
-
-## Setup
-
-1. Copy `.env.example` to `.env` and fill in your Supabase project values.
-2. Install dependencies from the repository root:
-
-   ```bash
-   npm install
-   ```
-
-3. Start the web app and API:
-
-   ```bash
-   npm run dev
-   ```
-
-4. Apply SQL migrations to a Supabase development project in numeric order.
-   Do not apply to production before reviewing the migration and testing it.
-
-Web: http://localhost:5173  
-API: http://localhost:3000/api/v1  
-Health: http://localhost:3000/api/v1/health
-
-## Important security notes
-
-- Never put a Supabase service-role key in browser code.
-- The browser uses the Supabase anon/publishable key for authentication.
-- Trusted operations belong in the API and must verify the caller's JWT.
-- Payment custody, escrow and conditional settlement must be provided by
-  appropriately licensed providers in each supported jurisdiction. RAVENPORT
-  must not claim to hold customer funds unless legally authorized.
-- This is an engineering foundation, not a compliance certification.
-
-## Current implementation boundary
-
-The initial release establishes identity, organizations, permissions,
-international reference data, categories, listings, wanted requests, and
-basic access controls. Transaction, payment, logistics, dispute and ledger
-domains are documented for the next integrated release and should not be
-represented in the UI as completed services yet.
+## Quick Start in VS Code
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
