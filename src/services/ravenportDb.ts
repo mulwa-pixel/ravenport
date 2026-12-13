@@ -206,6 +206,31 @@ export async function createLiveOffer(params: {
   return data;
 }
 
+export async function createLiveMessage(params: {
+  senderUserId: string;
+  conversationId?: string;
+  body: string;
+  offerAmount?: number;
+  currency?: CurrencyCode;
+}) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('messages')
+    .insert({
+      sender_user_id: params.senderUserId,
+      conversation_id: params.conversationId || null,
+      body: params.body,
+      metadata: params.offerAmount
+        ? { offerAmount: params.offerAmount, currency: params.currency || 'KES' }
+        : {},
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
 export async function createLiveTransaction(params: {
   buyerUserId: string;
   sellerUserId: string;
@@ -339,6 +364,39 @@ export async function createLiveShipment(params: {
 
   if (error) throw error;
   return data;
+}
+
+export async function createLiveDeliveryEvidence(params: {
+  shipmentId: string;
+  submittedByUserId: string;
+  evidenceType: string;
+  notes: string;
+}) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('delivery_evidence')
+    .insert({
+      shipment_id: params.shipmentId,
+      submitted_by_user_id: params.submittedByUserId,
+      evidence_type: params.evidenceType,
+      notes: params.notes,
+      verified_status: 'submitted',
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function syncUserPreferredCurrency(userId: string, currency: CurrencyCode) {
+  if (!isSupabaseConfigured || !supabase) return;
+  const { error } = await supabase
+    .from('user_profiles')
+    .update({ preferred_currency: currency })
+    .eq('user_id', userId);
+
+  if (error) throw error;
 }
 
 export async function fetchLiveTransactions(userId: string): Promise<CommercialTransaction[] | null> {
