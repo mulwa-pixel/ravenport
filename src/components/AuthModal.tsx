@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Lock, Mail, User, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { ensureUserProfile } from '../services/ensureProfile';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -30,7 +31,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     setLoading(true);
     try {
       if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
@@ -38,15 +39,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
           },
         });
         if (error) throw error;
-        onSuccess('Account created! Check your email if confirmation is enabled, or sign in.');
+
+        if (data.user) {
+          await ensureUserProfile({
+            userId: data.user.id,
+            email: data.user.email || email.trim(),
+            fullName: fullName.trim() || email.split('@')[0],
+          });
+        }
+
+        onSuccess('Account created! Profile initialized. Check email if confirmation is enabled.');
         onClose();
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
         if (error) throw error;
-        onSuccess('Signed in to RAVENPORT live database.');
+
+        if (data.user) {
+          await ensureUserProfile({
+            userId: data.user.id,
+            email: data.user.email || email.trim(),
+            fullName: data.user.user_metadata?.full_name,
+          });
+        }
+
+        onSuccess('Signed in. Profile synced with RAVENPORT database.');
         onClose();
       }
     } catch (err: unknown) {
@@ -147,22 +166,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
           {mode === 'signin' ? (
             <>
               Need a commercial account?{' '}
-              <button
-                type="button"
-                onClick={() => setMode('signup')}
-                className="text-emerald-700 font-bold hover:underline"
-              >
+              <button type="button" onClick={() => setMode('signup')} className="text-emerald-700 font-bold hover:underline">
                 Sign Up
               </button>
             </>
           ) : (
             <>
               Already registered?{' '}
-              <button
-                type="button"
-                onClick={() => setMode('signin')}
-                className="text-emerald-700 font-bold hover:underline"
-              >
+              <button type="button" onClick={() => setMode('signin')} className="text-emerald-700 font-bold hover:underline">
                 Sign In
               </button>
             </>

@@ -38,7 +38,9 @@ export type NavSection =
   | 'transactions'
   | 'logistics'
   | 'wallet'
-  | 'profile';
+  | 'profile'
+  | 'disputes'
+  | 'analytics';
 
 export interface MarketplaceListing {
   id: string;

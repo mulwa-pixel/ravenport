@@ -12,19 +12,24 @@ import {
   UserCheck,
   Plus,
   CheckCircle2,
-  Clock,
-  FileText,
-  AlertTriangle,
   MapPin,
   Star,
   Send,
   Lock,
-  Building2,
   SlidersHorizontal,
   Sparkles,
   ChevronRight,
   PackageCheck,
+  Scale,
+  BarChart3,
 } from 'lucide-react';
+import ProfilePage from './pages/ProfilePage';
+import WalletPage from './pages/WalletPage';
+import DisputesPage from './pages/DisputesPage';
+import AnalyticsPage from './pages/AnalyticsPage';
+import { ensureUserProfile } from './services/ensureProfile';
+import ListingImageUpload from './components/ListingImageUpload';
+import { attachListingImages } from './services/storage';
 import {
   CURRENCY_RATES_TO_USD,
   DEPARTMENTS,
@@ -50,7 +55,6 @@ import { AuthModal } from './components/AuthModal';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import {
   createLiveListing,
-  createLiveOffer,
   createLiveShipment,
   createLiveTransaction,
   createLiveWantedRequest,
@@ -60,12 +64,9 @@ import {
   recordLicensedPaymentAttempt,
   updateLiveTransactionStage,
   createLiveMessage,
-  createLiveDeliveryEvidence,
-  syncUserPreferredCurrency,
 } from './services/ravenportDb';
 import { computeOpportunityMatches, COUNTRY_COMPLIANCE_RULES } from './services/ravenportIntelligence';
 import type { User } from '@supabase/supabase-js';
-
 
 const LIFECYCLE_STEPS: { key: LifecycleStage; label: string }[] = [
   { key: 'agreement', label: 'Agreement' },
@@ -80,7 +81,9 @@ export default function App() {
   // Navigation & Global Localization State
   const [activeNav, setActiveNav] = useState<NavSection>('home');
   const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>('KES');
-  const [operatingMarket, setOperatingMarket] = useState<'Kenya (Initial Launch)' | 'East Africa (EAC)' | 'Global (All Corridors)'>('Kenya (Initial Launch)');
+  const [operatingMarket, setOperatingMarket] = useState<
+    'Kenya (Initial Launch)' | 'East Africa (EAC)' | 'Global (All Corridors)'
+  >('Kenya (Initial Launch)');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<DepartmentSlug | 'all'>('all');
 
@@ -93,7 +96,7 @@ export default function App() {
   const [activeThreadId, setActiveThreadId] = useState<string>(INITIAL_THREADS[0].id);
 
   // Multi-Role Account Profile (Section 2.1: Never restricted to one role)
-  const [activeRoles, setActiveRoles] = useState<string[]>([
+  const [activeRoles] = useState<string[]>([
     'Buyer',
     'Seller / Producer',
     'Transporter',
@@ -102,6 +105,7 @@ export default function App() {
 
   // Modals & Interactive Forms
   const [showPublishModal, setShowPublishModal] = useState<'listing' | 'wanted' | null>(null);
+  const [listingImageUrls, setListingImageUrls] = useState<string[]>([]);
   const [selectedListing, setSelectedListing] = useState<MarketplaceListing | null>(null);
   const [quoteModalWanted, setQuoteModalWanted] = useState<WantedRequest | null>(null);
   const [chatInput, setChatInput] = useState('');
@@ -113,10 +117,25 @@ export default function App() {
   React.useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => {
-      setCurrentUser(data.session?.user ?? null);
+      const session = data.session;
+      setCurrentUser(session?.user ?? null);
+      if (session?.user) {
+        ensureUserProfile({
+          userId: session.user.id,
+          email: session.user.email || '',
+          fullName: session.user.user_metadata?.full_name,
+        }).catch(console.warn);
+      }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setCurrentUser(session?.user ?? null);
+      if (session?.user) {
+        ensureUserProfile({
+          userId: session.user.id,
+          email: session.user.email || '',
+          fullName: session.user.user_metadata?.full_name,
+        }).catch(console.warn);
+      }
     });
     return () => listener.subscription.unsubscribe();
   }, []);
@@ -143,7 +162,6 @@ export default function App() {
     };
   }, [currentUser]);
 
-
   const notify = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
@@ -153,8 +171,7 @@ export default function App() {
   const filteredListings = useMemo(() => {
     return listings.filter((item) => {
       const matchesDept = selectedDept === 'all' || item.department === selectedDept;
-      const matchesMarket =
-        operatingMarket !== 'Global (All Corridors)' ? true : true;
+      const matchesMarket = operatingMarket !== 'Global (All Corridors)' ? true : true;
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
@@ -264,14 +281,6 @@ export default function App() {
     setTransactions((prev) =>
       prev.map((tx) => {
         if (tx.id !== txId) return tx;
-        const order: LifecycleStage[] = [
-          'agreement',
-          'payment_initiated',
-          'payment_confirmed',
-          'fulfilment',
-          'completion_confirmed',
-          'settled',
-        ];
         const idx = order.indexOf(tx.stage);
         if (idx === -1 || idx >= order.length - 1) return tx;
         const nextStage = order[idx + 1];
@@ -317,7 +326,9 @@ export default function App() {
           id: `msg-${Date.now()}`,
           sender: 'You (Supplier)',
           isMe: true,
-          text: notes || `Formal quotation submitted for ${quoteModalWanted.desiredQuantity} ${quoteModalWanted.unit}.`,
+          text:
+            notes ||
+            `Formal quotation submitted for ${quoteModalWanted.desiredQuantity} ${quoteModalWanted.unit}.`,
           offerTag: `Quotation: ${formatMoney(price, quoteModalWanted.currency)}`,
           timestamp: 'Just now',
         },
@@ -381,11 +392,15 @@ export default function App() {
           if (created) {
             id = String(created.id);
             refCode = String(created.reference_code || refCode);
+            if (listingImageUrls.length > 0 && created?.id) {
+              await attachListingImages(String(created.id), listingImageUrls);
+            }
           }
         } catch {
           // Fallback to local state
         }
       }
+      setListingImageUrls([]);
       const newListing: MarketplaceListing = {
         id,
         referenceCode: refCode,
@@ -554,12 +569,29 @@ export default function App() {
     { id: 'home', label: 'Home', icon: <Globe className="w-4 h-4" /> },
     { id: 'explore', label: 'Explore', icon: <Search className="w-4 h-4" /> },
     { id: 'categories', label: 'Categories', icon: <Layers className="w-4 h-4" /> },
-    { id: 'wanted', label: 'Wanted', icon: <ArrowLeftRight className="w-4 h-4" />, badge: wantedRequests.length },
-    { id: 'messages', label: 'Messages', icon: <MessageSquare className="w-4 h-4" />, badge: threads.length },
+    {
+      id: 'wanted',
+      label: 'Wanted',
+      icon: <ArrowLeftRight className="w-4 h-4" />,
+      badge: wantedRequests.length,
+    },
+    {
+      id: 'messages',
+      label: 'Messages',
+      icon: <MessageSquare className="w-4 h-4" />,
+      badge: threads.length,
+    },
     { id: 'my_marketplace', label: 'My Marketplace', icon: <Briefcase className="w-4 h-4" /> },
-    { id: 'transactions', label: 'Transactions', icon: <ShieldCheck className="w-4 h-4" />, badge: transactions.length },
+    {
+      id: 'transactions',
+      label: 'Transactions',
+      icon: <ShieldCheck className="w-4 h-4" />,
+      badge: transactions.length,
+    },
     { id: 'logistics', label: 'Logistics', icon: <Truck className="w-4 h-4" /> },
-    { id: 'wallet', label: 'Wallet & Payments', icon: <Wallet className="w-4 h-4" /> },
+    { id: 'wallet', label: 'Wallet', icon: <Wallet className="w-4 h-4" /> },
+    { id: 'disputes', label: 'Disputes', icon: <Scale className="w-4 h-4" /> },
+    { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'profile', label: 'Profile', icon: <UserCheck className="w-4 h-4" /> },
   ];
 
@@ -673,7 +705,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Section 8: Main Navigation (10 Core Modules) */}
+        {/* Main Navigation */}
         <nav className="bg-slate-900/80 border-t border-slate-800/80 overflow-x-auto">
           <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 py-1.5">
             {NAV_ITEMS.map((item) => {
@@ -711,7 +743,6 @@ export default function App() {
         {/* HOME VIEW */}
         {activeNav === 'home' && (
           <div className="space-y-8">
-            {/* Hero Banner */}
             <section className="rounded-2xl bg-gradient-to-br from-[#0B0F17] via-slate-900 to-emerald-950 text-white p-6 md:p-8 border border-slate-800 shadow-lg">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="max-w-2xl space-y-3">
@@ -751,7 +782,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Live Network Metrics */}
                 <div className="grid grid-cols-2 gap-3 min-w-[270px]">
                   <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
                     <p className="text-xs text-slate-400">Active Supply Lots</p>
@@ -773,13 +803,12 @@ export default function App() {
                     <p className="text-sm font-bold text-white mt-2">
                       {isSupabaseConfigured ? 'Supabase Live' : 'Local Seed + SQL Ready'}
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-1">30-Table Schema Included</p>
+                    <p className="text-[11px] text-slate-400 mt-1">PostgreSQL Schema Ready</p>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 6 Interconnected Marketplace Departments (Section 3) */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
@@ -820,9 +849,7 @@ export default function App() {
               </div>
             </section>
 
-            {/* Two-Directional Split Preview: Listings vs Wanted Requests */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Direction A: Supply */}
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
@@ -871,7 +898,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Direction B: Demand (Wanted Requests) */}
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
@@ -928,12 +954,11 @@ export default function App() {
               </div>
             </section>
 
-            {/* Phase 6 & 7: Automated Wanted-to-Listing Matching & Country Compliance */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold text-slate-900">
-                    Automated Supply–Demand Matches (Phase 7 Engine)
+                    Automated Supply–Demand Matches
                   </h3>
                   <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full">
                     Live Matching
@@ -948,7 +973,9 @@ export default function App() {
                           <span className="font-bold text-slate-900">{m.listing.title}</span>
                           <span className="font-mono font-bold text-emerald-700">{m.score}% fit</span>
                         </div>
-                        <p className="text-slate-600">Matches Request: <strong>{m.wanted.title}</strong></p>
+                        <p className="text-slate-600">
+                          Matches Request: <strong>{m.wanted.title}</strong>
+                        </p>
                         <p className="text-[11px] text-slate-500">{m.reasons.join(' • ')}</p>
                       </div>
                     ))}
@@ -957,16 +984,21 @@ export default function App() {
 
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
                 <h3 className="text-base font-bold text-slate-900">
-                  Regional Corridors & Country Compliance (Phase 6)
+                  Regional Corridors & Country Compliance
                 </h3>
                 <div className="space-y-2.5">
                   {COUNTRY_COMPLIANCE_RULES.map((c) => (
-                    <div key={c.code} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                    <div
+                      key={c.code}
+                      className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                    >
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-slate-900">{c.country}</span>
                         <span className="font-mono text-emerald-700 font-semibold">{c.currency}</span>
                       </div>
-                      <p className="text-slate-700"><strong>Rails:</strong> {c.payments}</p>
+                      <p className="text-slate-700">
+                        <strong>Rails:</strong> {c.payments}
+                      </p>
                       <p className="text-slate-500">{c.complianceNote}</p>
                     </div>
                   ))}
@@ -976,16 +1008,15 @@ export default function App() {
           </div>
         )}
 
-        {/* EXPLORE VIEW (Supply Marketplace) */}
+        {/* EXPLORE VIEW */}
         {activeNav === 'explore' && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Explore Supply — "What I Have"
-                </h2>
+                <h2 className="text-xl font-bold text-slate-900">Explore Supply — "What I Have"</h2>
                 <p className="text-xs text-slate-500">
-                  Showing prices converted to {displayCurrency} while preserving original listing currencies
+                  Showing prices converted to {displayCurrency} while preserving original listing
+                  currencies
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -1088,7 +1119,7 @@ export default function App() {
           </div>
         )}
 
-        {/* CATEGORIES & WORKFLOWS VIEW (Section 3 & 5.2) */}
+        {/* CATEGORIES & WORKFLOWS VIEW */}
         {activeNav === 'categories' && (
           <div className="space-y-6">
             <div>
@@ -1096,12 +1127,16 @@ export default function App() {
                 Commercial Departments & Specialized Fulfilment Workflows
               </h2>
               <p className="text-xs text-slate-500">
-                One transaction engine supporting distinct verification and settlement mechanisms per category
+                One transaction engine supporting distinct verification and settlement mechanisms per
+                category
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {DEPARTMENTS.map((dept) => (
-                <div key={dept.slug} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                <div
+                  key={dept.slug}
+                  className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3"
+                >
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-lg text-slate-900">{dept.name}</h3>
                     <button
@@ -1126,7 +1161,9 @@ export default function App() {
                     ))}
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-                    <span className="font-semibold text-slate-800">Engine Fulfilment Protocol: </span>
+                    <span className="font-semibold text-slate-800">
+                      Engine Fulfilment Protocol:{' '}
+                    </span>
                     <span className="text-emerald-700 font-medium">{dept.workflow}</span>
                   </div>
                 </div>
@@ -1135,7 +1172,7 @@ export default function App() {
           </div>
         )}
 
-        {/* WANTED REQUESTS VIEW (Section 4B: Reverse Marketplace) */}
+        {/* WANTED REQUESTS VIEW */}
         {activeNav === 'wanted' && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1144,7 +1181,8 @@ export default function App() {
                   Wanted Requests — "What I Need" (Reverse Marketplace)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Buyers broadcast verified procurement needs; suppliers compete with structured quotations
+                  Buyers broadcast verified procurement needs; suppliers compete with structured
+                  quotations
                 </p>
               </div>
               <button
@@ -1172,7 +1210,9 @@ export default function App() {
                         <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
                           <ShieldCheck className="w-3.5 h-3.5" /> {w.buyerName}
                         </span>
-                        <span className="text-xs text-slate-500">• Required by {w.requiredByDate}</span>
+                        <span className="text-xs text-slate-500">
+                          • Required by {w.requiredByDate}
+                        </span>
                       </div>
                       <h3 className="font-bold text-base text-slate-900">{w.title}</h3>
                       <p className="text-xs text-slate-600">{w.qualitySpecs}</p>
@@ -1208,10 +1248,9 @@ export default function App() {
           </div>
         )}
 
-        {/* MESSAGES & NEGOTIATION WORKSPACE (Section 4 & 5) */}
+        {/* MESSAGES & NEGOTIATION WORKSPACE */}
         {activeNav === 'messages' && activeThread && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* Thread List */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
               <h3 className="font-bold text-sm text-slate-900 px-2">Commercial Negotiations</h3>
               {threads.map((t) => (
@@ -1236,20 +1275,21 @@ export default function App() {
               ))}
             </div>
 
-            {/* Active Negotiation Room */}
             <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl flex flex-col justify-between p-5 min-h-[460px]">
               <div>
                 <div className="pb-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-base text-slate-900">{activeThread.subjectTitle}</h3>
                     <p className="text-xs text-slate-500">
-                      Counterparty: <strong>{activeThread.counterparty}</strong> ({activeThread.counterpartyBadge})
+                      Counterparty: <strong>{activeThread.counterparty}</strong> (
+                      {activeThread.counterpartyBadge})
                     </p>
                   </div>
                   <div className="text-right">
                     <span className="text-xs text-slate-500 block">Current Offer Rate</span>
                     <span className="font-bold text-sm text-emerald-700">
-                      {formatMoney(activeThread.lastOfferPrice, activeThread.currency)} / {activeThread.unit}
+                      {formatMoney(activeThread.lastOfferPrice, activeThread.currency)} /{' '}
+                      {activeThread.unit}
                     </span>
                   </div>
                 </div>
@@ -1259,9 +1299,7 @@ export default function App() {
                     <div
                       key={m.id}
                       className={`p-3.5 rounded-xl max-w-lg text-xs space-y-1 ${
-                        m.isMe
-                          ? 'ml-auto bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-800'
+                        m.isMe ? 'ml-auto bg-slate-900 text-white' : 'bg-slate-100 text-slate-800'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-4 opacity-75 text-[10px]">
@@ -1281,7 +1319,10 @@ export default function App() {
                 </div>
               </div>
 
-              <form onSubmit={handleSendNegotiationMessage} className="pt-3 border-t border-slate-200 space-y-2">
+              <form
+                onSubmit={handleSendNegotiationMessage}
+                className="pt-3 border-t border-slate-200 space-y-2"
+              >
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="number"
@@ -1310,7 +1351,7 @@ export default function App() {
           </div>
         )}
 
-        {/* MY MARKETPLACE DASHBOARD (Section 8) */}
+        {/* MY MARKETPLACE DASHBOARD */}
         {activeNav === 'my_marketplace' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1355,7 +1396,7 @@ export default function App() {
           </div>
         )}
 
-        {/* TRANSACTION FACILITATION ENGINE VIEW (Section 5) */}
+        {/* TRANSACTION FACILITATION ENGINE VIEW */}
         {activeNav === 'transactions' && (
           <div className="space-y-6">
             <div>
@@ -1363,7 +1404,8 @@ export default function App() {
                 Transaction Facilitation Engine & Immutable Audit Trail
               </h2>
               <p className="text-xs text-slate-500">
-                Every commercial agreement receives a unique reference, locked FX rate, licensed PSP escrow coordination, and category-specific fulfilment tracking
+                Every commercial agreement receives a unique reference, locked FX rate, licensed PSP
+                escrow coordination, and category-specific fulfilment tracking
               </p>
             </div>
 
@@ -1388,7 +1430,8 @@ export default function App() {
                         </div>
                         <h3 className="font-bold text-lg text-slate-900 mt-2">{tx.title}</h3>
                         <p className="text-xs text-slate-600">
-                          Counterparty: <strong>{tx.counterparty}</strong> • Route: {tx.origin} → {tx.destination}
+                          Counterparty: <strong>{tx.counterparty}</strong> • Route: {tx.origin} →{' '}
+                          {tx.destination}
                         </p>
                       </div>
 
@@ -1403,7 +1446,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Visual Lifecycle Pipeline */}
                     <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
                       {LIFECYCLE_STEPS.map((step, i) => {
                         const completed = i <= currentIdx;
@@ -1422,7 +1464,6 @@ export default function App() {
                       })}
                     </div>
 
-                    {/* Audit Trail + Next Action */}
                     <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div className="space-y-1.5">
                         <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -1473,21 +1514,23 @@ export default function App() {
           </div>
         )}
 
-        {/* LOGISTICS & SHIPMENT TRACKING VIEW (Phase 5) */}
+        {/* LOGISTICS & SHIPMENT TRACKING VIEW */}
         {activeNav === 'logistics' && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">
-                Logistics & Freight Facilitation
-              </h2>
+              <h2 className="text-xl font-bold text-slate-900">Logistics & Freight Facilitation</h2>
               <p className="text-xs text-slate-500">
-                Verified transporters, cold-chain monitoring, weighbridge verification, and proof-of-delivery records
+                Verified transporters, cold-chain monitoring, weighbridge verification, and
+                proof-of-delivery records
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {shipments.map((s) => (
-                <div key={s.id} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                <div
+                  key={s.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3"
+                >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded">
                       {s.trackingCode}
@@ -1498,7 +1541,8 @@ export default function App() {
                   </div>
                   <h3 className="font-bold text-base text-slate-900">{s.cargo}</h3>
                   <p className="text-xs text-slate-600">
-                    Linked Transaction: <strong>{s.transactionRef}</strong> • Carrier: {s.transporter}
+                    Linked Transaction: <strong>{s.transactionRef}</strong> • Carrier:{' '}
+                    {s.transporter}
                   </p>
                   <div className="text-xs text-slate-700 space-y-1 bg-slate-50 p-3 rounded-xl">
                     <p>
@@ -1512,7 +1556,9 @@ export default function App() {
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-[11px] font-bold text-slate-700">Verified Delivery Evidence:</p>
+                    <p className="text-[11px] font-bold text-slate-700">
+                      Verified Delivery Evidence:
+                    </p>
                     <div className="flex flex-wrap gap-1.5">
                       {s.evidenceUploaded.map((ev) => (
                         <span
@@ -1530,119 +1576,30 @@ export default function App() {
           </div>
         )}
 
-        {/* WALLET & LICENSED PAYMENT INFRASTRUCTURE VIEW (Section 5.1 & 7.2) */}
+        {/* WALLET PAGE */}
         {activeNav === 'wallet' && (
-          <div className="space-y-6">
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3 text-xs text-amber-900">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold">Regulatory Compliance Architecture (Section 5.1)</p>
-                <p className="mt-0.5">
-                  RAVENPORT coordinates conditional payments, escrow milestones, and multi-currency settlements exclusively through licensed Payment Service Providers (M-Pesa Daraja, PesaPal, Flutterwave, and regulated banking partners) without holding unauthorized custodial funds.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-white border border-slate-200 rounded-2xl p-5">
-                <p className="text-xs text-slate-500">Active Escrow Milestones (In-Flight)</p>
-                <p className="text-2xl font-extrabold text-slate-900 mt-1">
-                  {formatMoney(convertCurrency(87000, 'KES', displayCurrency), displayCurrency)}
-                </p>
-                <p className="text-xs text-emerald-700 mt-1">Held by Licensed Escrow PSP</p>
-              </div>
-              <div className="bg-white border border-slate-200 rounded-2xl p-5">
-                <p className="text-xs text-slate-500">Completed Settlements (30 Days)</p>
-                <p className="text-2xl font-extrabold text-slate-900 mt-1">
-                  {formatMoney(convertCurrency(62160, 'KES', displayCurrency), displayCurrency)}
-                </p>
-                <p className="text-xs text-slate-600 mt-1">Immutable Ledger Verified</p>
-              </div>
-              <div className="bg-white border border-slate-200 rounded-2xl p-5">
-                <p className="text-xs text-slate-500">Supported Settlement Rails</p>
-                <p className="text-sm font-bold text-slate-900 mt-2">
-                  M-Pesa • PesaLink • SWIFT • SEPA • Card PSP
-                </p>
-                <p className="text-xs text-slate-500 mt-1">Original FX rates preserved per contract</p>
-              </div>
-            </div>
-          </div>
+          <WalletPage
+            user={currentUser}
+            transactions={transactions}
+            notify={notify}
+            onAdvanceStage={(txId) => advanceTransactionStage(txId)}
+          />
         )}
 
-        {/* PROFILE, MULTI-ROLE & TRUST VERIFICATION VIEW (Section 2.1 & 6) */}
-        {activeNav === 'profile' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg">
-                  RV
-                </div>
-                <div>
-                  <h3 className="font-bold text-lg text-slate-900">Multi-Role Commercial Identity</h3>
-                  <p className="text-xs text-slate-500">
-                    Section 2.1 Rule: An account is never restricted to a single role
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-700">Toggle Your Active Marketplace Roles:</p>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    'Buyer',
-                    'Seller / Producer',
-                    'Transporter',
-                    'Service Provider',
-                    'Importer / Exporter',
-                    'Broker / Agent',
-                    'Investor',
-                  ].map((role) => {
-                    const enabled = activeRoles.includes(role);
-                    return (
-                      <button
-                        key={role}
-                        onClick={() =>
-                          setActiveRoles((prev) =>
-                            prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]
-                          )
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                          enabled
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-slate-50 text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {enabled ? '✓ ' : '+ '}
-                        {role}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
-              <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-emerald-600" />
-                <span>Trust & Verification Credentials (Section 6)</span>
-              </h3>
-              <div className="space-y-2 text-xs">
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
-                  <span className="font-semibold text-emerald-950">National ID / KYC Verification</span>
-                  <span className="font-bold text-emerald-700">✓ Verified</span>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
-                  <span className="font-semibold text-emerald-950">Business Registration & Tax Compliance</span>
-                  <span className="font-bold text-emerald-700">✓ Verified</span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                  <span className="font-semibold text-slate-800">Commercial Fleet / Transporter License</span>
-                  <span className="font-semibold text-amber-700">Active (2 Vehicles)</span>
-                </div>
-              </div>
-            </div>
-          </div>
+        {/* DISPUTES PAGE */}
+        {activeNav === 'disputes' && (
+          <DisputesPage
+            user={currentUser}
+            transactions={transactions}
+            notify={notify}
+          />
         )}
+
+        {/* ANALYTICS PAGE */}
+        {activeNav === 'analytics' && <AnalyticsPage user={currentUser} />}
+
+        {/* PROFILE PAGE */}
+        {activeNav === 'profile' && <ProfilePage user={currentUser} notify={notify} />}
       </main>
 
       {/* INSPECT LISTING & INITIATE TRANSACTION MODAL */}
@@ -1651,7 +1608,9 @@ export default function App() {
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-mono text-slate-500">{selectedListing.referenceCode}</span>
+                <span className="text-xs font-mono text-slate-500">
+                  {selectedListing.referenceCode}
+                </span>
                 <h3 className="font-bold text-lg text-slate-900">{selectedListing.title}</h3>
               </div>
               <button
@@ -1667,12 +1626,17 @@ export default function App() {
                 <strong>Seller:</strong> {selectedListing.sellerName} (Verified)
               </p>
               <p>
-                <strong>Available Quantity:</strong> {selectedListing.quantityAvailable} {selectedListing.unit}
+                <strong>Available Quantity:</strong> {selectedListing.quantityAvailable}{' '}
+                {selectedListing.unit}
               </p>
               <p>
                 <strong>Unit Price:</strong>{' '}
                 {formatMoney(
-                  convertCurrency(selectedListing.unitPrice, selectedListing.originalCurrency, displayCurrency),
+                  convertCurrency(
+                    selectedListing.unitPrice,
+                    selectedListing.originalCurrency,
+                    displayCurrency
+                  ),
                   displayCurrency
                 )}{' '}
                 (Original: {formatMoney(selectedListing.unitPrice, selectedListing.originalCurrency)})
@@ -1705,7 +1669,9 @@ export default function App() {
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-mono text-amber-700">{quoteModalWanted.referenceCode}</span>
+                <span className="text-xs font-mono text-amber-700">
+                  {quoteModalWanted.referenceCode}
+                </span>
                 <h3 className="font-bold text-lg text-slate-900">Submit Supplier Quotation</h3>
               </div>
               <button
@@ -1775,7 +1741,10 @@ export default function App() {
               </h3>
               <button
                 type="button"
-                onClick={() => setShowPublishModal(null)}
+                onClick={() => {
+                  setListingImageUrls([]);
+                  setShowPublishModal(null);
+                }}
                 className="text-slate-400 hover:text-slate-700 text-sm font-bold"
               >
                 ✕
@@ -1812,7 +1781,9 @@ export default function App() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                {showPublishModal === 'listing' ? 'Commercial Description & Conditions' : 'Quality & Delivery Specifications'}
+                {showPublishModal === 'listing'
+                  ? 'Commercial Description & Conditions'
+                  : 'Quality & Delivery Specifications'}
               </label>
               <textarea
                 name="description"
@@ -1825,11 +1796,22 @@ export default function App() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Quantity</label>
-                <input name="quantity" type="number" required defaultValue={10} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                <input
+                  name="quantity"
+                  type="number"
+                  required
+                  defaultValue={10}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Unit</label>
-                <input name="unit" required defaultValue="Metric Tons" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                <input
+                  name="unit"
+                  required
+                  defaultValue="Metric Tons"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                />
               </div>
             </div>
 
@@ -1838,34 +1820,70 @@ export default function App() {
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   {showPublishModal === 'listing' ? 'Unit Price' : 'Target Total Budget'}
                 </label>
-                <input name="price" type="number" required defaultValue={50000} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                <input
+                  name="price"
+                  type="number"
+                  required
+                  defaultValue={50000}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Currency</label>
-                <select name="currency" defaultValue="KES" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                <select
+                  name="currency"
+                  defaultValue="KES"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                >
                   {(Object.keys(CURRENCY_RATES_TO_USD) as CurrencyCode[]).map((c) => (
-                    <option key={c} value={c}>{c}</option>
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
                   ))}
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Location / Corridor</label>
-              <input name="location" required defaultValue="Nairobi, Kenya" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Location / Corridor
+              </label>
+              <input
+                name="location"
+                required
+                defaultValue="Nairobi, Kenya"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+              />
             </div>
 
             {showPublishModal === 'wanted' && (
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Required By Date</label>
-                <input name="deadline" type="date" defaultValue="2026-12-28" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Required By Date
+                </label>
+                <input
+                  name="deadline"
+                  type="date"
+                  defaultValue="2026-12-28"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                />
               </div>
+            )}
+
+            {showPublishModal === 'listing' && (
+              <ListingImageUpload
+                userId={currentUser?.id}
+                onUploaded={setListingImageUrls}
+              />
             )}
 
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowPublishModal(null)}
+                onClick={() => {
+                  setListingImageUrls([]);
+                  setShowPublishModal(null);
+                }}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
               >
                 Cancel
@@ -1881,13 +1899,18 @@ export default function App() {
         </div>
       )}
 
-      <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} onSuccess={notify} />
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={notify}
+      />
 
       {/* Footer */}
       <footer className="bg-[#0B0F17] text-slate-400 border-t border-slate-800 mt-12">
         <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div>
-            <span className="font-bold text-white">RAVENPORT</span> — International Commercial Marketplace & Transaction Facilitation Network.
+            <span className="font-bold text-white">RAVENPORT</span> — International Commercial
+            Marketplace & Transaction Facilitation Network.
           </div>
           <div className="text-slate-500">
             Initial Market: Kenya • Architecture: React + TypeScript + Vite + Supabase PostgreSQL
