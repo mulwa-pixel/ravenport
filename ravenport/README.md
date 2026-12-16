@@ -1,47 +1,39 @@
-# RAVENPORT
+# RAVENPORT — ABC Completion Pack
 
-**Where commerce finds its way.**
+**A** App.tsx wiring · **B** Profile auto-create + CRUD · **C** Listing image upload
 
-Global multi-category commercial marketplace (two-directional: Listings + Wanted).
+## Files to copy into https://github.com/mulwa-pixel/ravenport
 
-## Full prototype coverage
+```
+src/components/AuthModal.tsx          ← replace existing
+src/components/ListingImageUpload.tsx ← new
+src/services/ensureProfile.ts         ← new
+src/services/storage.ts               ← new
+supabase/migrations/005_storage.sql   ← new
+```
 
-### Public
-- index, explore, wanted, categories, how-it-works, about
-- login, register
+Also keep from **ravenport-upgrade** (previous zip):
+```
+src/pages/ProfilePage.tsx
+src/pages/WalletPage.tsx
+src/pages/DisputesPage.tsx
+src/pages/AnalyticsPage.tsx
+src/services/ravenportDbExtended.ts
+supabase/migrations/004_ravenport_remaining.sql
+```
 
-### Core marketplace (Phases 1–3)
-- dashboard, my-listings, my-wanted
-- create-listing, create-wanted
-- transactions, messages, offers
+## Order of operations
 
-### Trust, payments & logistics (Phases 4–5)
-- profile (verification + reputation)
-- wallet
-- logistics
-- disputes
+1. Run SQL: `004_ravenport_remaining.sql` then `005_storage.sql`
+2. Copy all source files above
+3. Follow **APP_WIRING.md** (types, imports, nav, render, images)
+4. Replace AuthModal
+5. Test checklist in APP_WIRING.md section B
 
-### International + Intelligence (Phases 6–7)
-- international (currency, language, compliance)
-- settings
-- analytics
-- matches (smart matching)
+## Quick test loop
 
-## Quick start
-
-1. Extract zip
-2. Open folder in VS Code
-3. Open `index.html` (Live Server recommended)
-4. Go to **My Marketplace** / dashboard to explore the product
-
-## Deploy
-
-Netlify: drag folder or connect GitHub repo.  
-Build command: empty · Publish directory: root
-
-## Next (real product)
-
-React + TypeScript + Vite · Supabase · real payments · identity verification · multi-currency rates
-
----
-© 2026 RAVENPORT
+1. Sign up new user → check `user_profiles` in Supabase Table Editor
+2. Publish listing with 1–2 photos → check `listings` + `listing_images` + Storage
+3. Open Wallet → Demo pay on a transaction
+4. Open Disputes → open one
+5. Profile → submit identity verification

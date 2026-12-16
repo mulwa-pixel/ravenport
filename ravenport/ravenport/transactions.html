@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transactions — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="dashboard.html" class="active">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="messages.html" class="btn btn-ghost">Messages</a>
+        <a href="profile.html" class="btn btn-primary">Profile</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Marketplace</div>
+        <a href="dashboard.html">Overview</a>
+        <a href="my-listings.html">My Listings</a>
+        <a href="create-listing.html">+ New Listing</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Commerce</div>
+        <a href="transactions.html" class="active">Transactions</a>
+        <a href="messages.html">Messages</a>
+        <a href="offers.html">Offers</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Operations</div>
+        <a href="logistics.html">Logistics</a>
+        <a href="wallet.html">Wallet & Payments</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>Transactions</h1>
+          <p>Track every deal from agreement to settlement. Each transaction has a unique reference.</p>
+        </div>
+      </div>
+
+      <div class="filters" style="margin-bottom:24px;">
+        <button class="filter-chip active">All</button>
+        <button class="filter-chip">Awaiting payment</button>
+        <button class="filter-chip">In progress</button>
+        <button class="filter-chip">Completed</button>
+        <button class="filter-chip">Disputed</button>
+      </div>
+
+      <div class="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Item</th>
+              <th>Role</th>
+              <th>Counterparty</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>RVN-24091</strong></td>
+              <td>Grade A Avocados · 2 tonnes</td>
+              <td>Seller</td>
+              <td>FreshMart Ltd</td>
+              <td>KES 360,000</td>
+              <td><span class="status status-pending">Awaiting payment</span></td>
+              <td>2h ago</td>
+            </tr>
+            <tr>
+              <td><strong>RVN-24087</strong></td>
+              <td>Refrigerated transport · NBO→MSA</td>
+              <td>Service</td>
+              <td>GreenValley Farms</td>
+              <td>KES 52,000</td>
+              <td><span class="status status-active">In transit</span></td>
+              <td>5h ago</td>
+            </tr>
+            <tr>
+              <td><strong>RVN-24082</strong></td>
+              <td>Inventory SaaS · Annual license</td>
+              <td>Seller</td>
+              <td>TechFlow KE</td>
+              <td>USD 299</td>
+              <td><span class="status status-completed">Completed</span></td>
+              <td>1d ago</td>
+            </tr>
+            <tr>
+              <td><strong>RVN-24079</strong></td>
+              <td>Construction steel · 5 tons</td>
+              <td>Buyer</td>
+              <td>BuildRight Co.</td>
+              <td>KES 625,000</td>
+              <td><span class="status status-disputed">Dispute open</span></td>
+              <td>2d ago</td>
+            </tr>
+            <tr>
+              <td><strong>RVN-24071</strong></td>
+              <td>Warehouse lease · 6 months</td>
+              <td>Buyer</td>
+              <td>LogiSpace Ltd</td>
+              <td>KES 5.1M</td>
+              <td><span class="status status-completed">Completed</span></td>
+              <td>5d ago</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top:24px;">
+        <h3 style="margin-bottom:12px;">Transaction lifecycle</h3>
+        <p style="color:var(--text-muted);font-size:0.95rem;">
+          Discovery → Enquiry → Negotiation → Offer → Agreement → Payment → Fulfilment → Confirmation → Settlement → Review
+        </p>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

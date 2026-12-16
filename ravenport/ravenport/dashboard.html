@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="wanted.html">Wanted</a>
+        <a href="dashboard.html" class="active">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="messages.html" class="btn btn-ghost">Messages</a>
+        <a href="profile.html" class="btn btn-primary">Profile</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Marketplace</div>
+        <a href="dashboard.html" class="active">Overview</a>
+        <a href="my-listings.html">My Listings</a>
+        <a href="my-wanted.html">My Wanted</a>
+        <a href="create-listing.html">+ New Listing</a>
+        <a href="create-wanted.html">+ New Wanted</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Commerce</div>
+        <a href="transactions.html">Transactions</a>
+        <a href="messages.html">Messages</a>
+        <a href="offers.html">Offers</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Operations</div>
+        <a href="logistics.html">Logistics</a>
+        <a href="wallet.html">Wallet & Payments</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Account</div>
+        <a href="profile.html">Profile & Verification</a>
+        <a href="settings.html">Settings</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>Welcome back</h1>
+          <p>Here’s what’s happening in your marketplace today.</p>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <a href="create-listing.html" class="btn btn-primary">+ New Listing</a>
+          <a href="create-wanted.html" class="btn btn-outline">+ Wanted Request</a>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="label">Active Listings</div>
+          <div class="value">7</div>
+          <div class="change">+2 this week</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Open Wanted</div>
+          <div class="value">3</div>
+          <div class="change">12 offers received</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Active Transactions</div>
+          <div class="value">4</div>
+          <div class="change">2 awaiting payment</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Unread Messages</div>
+          <div class="value">9</div>
+          <div class="change">3 new today</div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Recent Transactions</h3>
+          <a href="transactions.html" class="card-link">View all →</a>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Item</th>
+              <th>Counterparty</th>
+              <th>Amount</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>RVN-24091</td>
+              <td>Grade A Avocados · 2 tonnes</td>
+              <td>FreshMart Ltd</td>
+              <td>KES 360,000</td>
+              <td><span class="status status-pending">Awaiting payment</span></td>
+            </tr>
+            <tr>
+              <td>RVN-24087</td>
+              <td>Refrigerated transport</td>
+              <td>GreenValley Farms</td>
+              <td>KES 52,000</td>
+              <td><span class="status status-active">In transit</span></td>
+            </tr>
+            <tr>
+              <td>RVN-24082</td>
+              <td>Inventory SaaS license</td>
+              <td>TechFlow KE</td>
+              <td>USD 299</td>
+              <td><span class="status status-completed">Completed</span></td>
+            </tr>
+            <tr>
+              <td>RVN-24079</td>
+              <td>Construction steel · 5 tons</td>
+              <td>BuildRight Co.</td>
+              <td>KES 625,000</td>
+              <td><span class="status status-disputed">Dispute open</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Latest Offers on Your Wanted Requests</h3>
+          <a href="offers.html" class="card-link">View all →</a>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Wanted Request</th>
+              <th>From</th>
+              <th>Offer</th>
+              <th>Received</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>10 tonnes Grade 1 maize</td>
+              <td>Rift Valley Aggregators</td>
+              <td>KES 2.35M · Delivery incl.</td>
+              <td>2 hrs ago</td>
+              <td><a href="messages.html" class="btn btn-outline" style="padding:6px 12px;font-size:0.85rem;">Review</a></td>
+            </tr>
+            <tr>
+              <td>Custom inventory web app</td>
+              <td>DevHub Nairobi</td>
+              <td>USD 2,400 · 7 weeks</td>
+              <td>Yesterday</td>
+              <td><a href="messages.html" class="btn btn-outline" style="padding:6px 12px;font-size:0.85rem;">Review</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

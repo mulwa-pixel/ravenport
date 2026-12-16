@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="dashboard.html">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="profile.html" class="btn btn-primary">Profile</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Account</div>
+        <a href="profile.html">Profile & Verification</a>
+        <a href="settings.html" class="active">Settings</a>
+        <a href="international.html">International</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Marketplace</div>
+        <a href="dashboard.html">Overview</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>Settings</h1>
+          <p>Account preferences, notifications and security.</p>
+        </div>
+      </div>
+
+      <div class="form-card form-wide">
+        <h3 style="margin-bottom:20px;">Preferences</h3>
+        <div class="form-group">
+          <label>Display name</label>
+          <input type="text" value="Jane Wanjiku" />
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" value="jane@example.com" />
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="tel" value="+254 712 345 678" />
+        </div>
+        <div class="form-group">
+          <label>Default currency</label>
+          <select>
+            <option selected>KES — Kenyan Shilling</option>
+            <option>USD — US Dollar</option>
+            <option>EUR — Euro</option>
+            <option>UGX — Ugandan Shilling</option>
+            <option>TZS — Tanzanian Shilling</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Language</label>
+          <select>
+            <option selected>English</option>
+            <option>Swahili</option>
+            <option>French</option>
+          </select>
+        </div>
+
+        <h3 style="margin:32px 0 16px;">Notifications</h3>
+        <div style="display:flex;flex-direction:column;gap:12px;color:var(--text-muted);font-size:0.95rem;">
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+            <input type="checkbox" checked /> New offers on my Wanted requests
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+            <input type="checkbox" checked /> Messages & negotiation updates
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+            <input type="checkbox" checked /> Transaction status changes
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+            <input type="checkbox" /> Smart match alerts
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+            <input type="checkbox" /> Marketing & product updates
+          </label>
+        </div>
+
+        <div style="margin-top:32px;">
+          <button class="btn btn-primary">Save changes</button>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

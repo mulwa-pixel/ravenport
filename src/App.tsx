@@ -1,3 +1,5 @@
+import { Orders } from './components/Orders';
+import { AddToCart, CartDrawer } from './components/Cart';
 import React, { useMemo, useState } from 'react';
 import {
   Globe,
@@ -1060,6 +1062,7 @@ export default function App() {
                     className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between shadow-sm hover:shadow-md transition"
                   >
                     <div>
+                      <AddToCart item={item} />
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-mono text-slate-500">{item.referenceCode}</span>
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold capitalize">
@@ -1899,6 +1902,9 @@ export default function App() {
         </div>
       )}
 
+      <CartDrawer />
+      <Orders />
+
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
@@ -1909,7 +1915,7 @@ export default function App() {
       <footer className="bg-[#0B0F17] text-slate-400 border-t border-slate-800 mt-12">
         <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div>
-            <span className="font-bold text-white">RAVENPORT</span> — International Commercial
+            <a href="/terms.html">Terms</a> <a href="/privacy.html">Privacy</a> <span className="font-bold text-white">RAVENPORT</span> — International Commercial
             Marketplace & Transaction Facilitation Network.
           </div>
           <div className="text-slate-500">

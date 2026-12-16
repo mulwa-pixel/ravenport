@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Wanted Requests — RAVENPORT</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">R</span><span class="logo-text">RAVENPORT</span></a>
+      <nav class="nav-links">
+        <a href="explore.html">Explore</a>
+        <a href="dashboard.html" class="active">My Marketplace</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="create-wanted.html" class="btn btn-primary">+ New Wanted</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Marketplace</div>
+        <a href="dashboard.html">Overview</a>
+        <a href="my-listings.html">My Listings</a>
+        <a href="my-wanted.html" class="active">My Wanted</a>
+        <a href="create-wanted.html">+ New Wanted</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Commerce</div>
+        <a href="offers.html">Offers</a>
+        <a href="messages.html">Messages</a>
+      </div>
+    </aside>
+
+    <main class="dash-main">
+      <div class="dash-header">
+        <div>
+          <h1>My Wanted Requests</h1>
+          <p>Track demand-side requests and the offers they attract.</p>
+        </div>
+        <a href="create-wanted.html" class="btn btn-primary">+ New Wanted</a>
+      </div>
+
+      <div class="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Request</th>
+              <th>Category</th>
+              <th>Budget</th>
+              <th>Offers</th>
+              <th>Status</th>
+              <th>Posted</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>10 tonnes Grade 1 maize</td>
+              <td>Agriculture</td>
+              <td>KES 2.5M</td>
+              <td><strong>7</strong></td>
+              <td><span class="status status-active">Open</span></td>
+              <td>3 days ago</td>
+            </tr>
+            <tr>
+              <td>Custom inventory + invoicing web app</td>
+              <td>Digital</td>
+              <td>USD 1.5–3k</td>
+              <td><strong>12</strong></td>
+              <td><span class="status status-active">Open</span></td>
+              <td>1 week ago</td>
+            </tr>
+            <tr>
+              <td>Commercial land 1–3 acres near major road</td>
+              <td>Property</td>
+              <td>Up to KES 45M</td>
+              <td><strong>4</strong></td>
+              <td><span class="status status-active">Open</span></td>
+              <td>2 weeks ago</td>
+            </tr>
+            <tr>
+              <td>Refrigerated transport 15 pallets</td>
+              <td>Services</td>
+              <td>KES 80–120k</td>
+              <td><strong>3</strong></td>
+              <td><span class="status status-completed">Filled</span></td>
+              <td>3 weeks ago</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
