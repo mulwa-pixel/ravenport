@@ -2,14 +2,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 const BUCKET = 'listing-images';
 
-/**
- * Upload one or more listing images.
- * Returns public URLs.
- *
- * Prerequisites in Supabase:
- * 1. Storage → New bucket → name: listing-images → Public: ON
- * 2. Policies (or use the SQL in 005_storage.sql)
- */
+/** Uploads listing images to the public `listing-images` bucket (see supabase/migrations/005_storage.sql) and returns their URLs. */
 export async function uploadListingImages(
   userId: string,
   files: FileList | File[]

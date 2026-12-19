@@ -1,8 +1,4 @@
-/**
- * Extended Supabase operations for remaining phases.
- * Merge these functions into src/services/ravenportDb.ts
- * or import alongside the existing service.
- */
+/** Supabase operations for profiles, wallet, disputes, reviews, notifications and messaging. */
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { CurrencyCode, LifecycleStage } from '../types/ravenport';
 

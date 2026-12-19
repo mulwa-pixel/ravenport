@@ -1,9 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
-/**
- * Call after every successful sign-in / sign-up.
- * Creates users + user_profiles rows if missing.
- */
+/** Creates the users and user_profiles rows after sign-in if they are missing. */
 export async function ensureUserProfile(params: {
   userId: string;
   email: string;

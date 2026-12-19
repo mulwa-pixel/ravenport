@@ -1,5 +1,3 @@
-import { Orders } from './components/Orders';
-import { AddToCart, CartDrawer } from './components/Cart';
 import React, { useMemo, useState } from 'react';
 import {
   Globe,
@@ -66,6 +64,7 @@ import {
   recordLicensedPaymentAttempt,
   updateLiveTransactionStage,
   createLiveMessage,
+  createLiveOffer,
 } from './services/ravenportDb';
 import { computeOpportunityMatches, COUNTRY_COMPLIANCE_RULES } from './services/ravenportIntelligence';
 import type { User } from '@supabase/supabase-js';
@@ -79,25 +78,49 @@ const LIFECYCLE_STEPS: { key: LifecycleStage; label: string }[] = [
   { key: 'settled', label: 'Settled' },
 ];
 
+// Demo mode only: keeps data on this device. With Supabase configured, the database is the source.
+function useDemoState<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => {
+    if (isSupabaseConfigured) return initial;
+    try {
+      const saved = localStorage.getItem(`rvp:${key}`);
+      return saved ? (JSON.parse(saved) as T) : initial;
+    } catch {
+      return initial;
+    }
+  });
+  React.useEffect(() => {
+    if (isSupabaseConfigured) return;
+    try {
+      localStorage.setItem(`rvp:${key}`, JSON.stringify(value));
+    } catch {
+      /* storage full or blocked */
+    }
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
+const EAC = ['KE', 'UG', 'TZ', 'RW', 'BI', 'SS', 'CD', 'SO'];
+
 export default function App() {
   // Navigation & Global Localization State
   const [activeNav, setActiveNav] = useState<NavSection>('home');
   const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>('KES');
   const [operatingMarket, setOperatingMarket] = useState<
     'Kenya (Initial Launch)' | 'East Africa (EAC)' | 'Global (All Corridors)'
-  >('Kenya (Initial Launch)');
+  >('Global (All Corridors)');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<DepartmentSlug | 'all'>('all');
 
   // Core Two-Directional Marketplace State
-  const [listings, setListings] = useState<MarketplaceListing[]>(INITIAL_LISTINGS);
-  const [wantedRequests, setWantedRequests] = useState<WantedRequest[]>(INITIAL_WANTED_REQUESTS);
-  const [transactions, setTransactions] = useState<CommercialTransaction[]>(INITIAL_TRANSACTIONS);
+  const [listings, setListings] = useDemoState<MarketplaceListing[]>('listings', INITIAL_LISTINGS);
+  const [wantedRequests, setWantedRequests] = useDemoState<WantedRequest[]>('wantedRequests', INITIAL_WANTED_REQUESTS);
+  const [transactions, setTransactions] = useDemoState<CommercialTransaction[]>('transactions', INITIAL_TRANSACTIONS);
   const [shipments] = useState(INITIAL_SHIPMENTS);
-  const [threads, setThreads] = useState<NegotiationThread[]>(INITIAL_THREADS);
+  const [threads, setThreads] = useDemoState<NegotiationThread[]>('threads', INITIAL_THREADS);
   const [activeThreadId, setActiveThreadId] = useState<string>(INITIAL_THREADS[0].id);
 
-  // Multi-Role Account Profile (Section 2.1: Never restricted to one role)
+  // Multi-Role Account Profile
   const [activeRoles] = useState<string[]>([
     'Buyer',
     'Seller / Producer',
@@ -164,6 +187,27 @@ export default function App() {
     };
   }, [currentUser]);
 
+  // Page lives in the URL (#/wallet) so Back and shared links work.
+  React.useEffect(() => {
+    const read = () => {
+      const m = window.location.hash.match(/^#\/([a-z_-]+)$/i);
+      if (m) setActiveNav(m[1] as NavSection);
+      else if (!window.location.hash) setActiveNav('home');
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  const firstRender = React.useRef(true);
+  React.useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    const next = `#/${activeNav}`;
+    if (window.location.hash !== next) window.location.hash = next;
+  }, [activeNav]);
+
   const notify = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
@@ -173,7 +217,9 @@ export default function App() {
   const filteredListings = useMemo(() => {
     return listings.filter((item) => {
       const matchesDept = selectedDept === 'all' || item.department === selectedDept;
-      const matchesMarket = operatingMarket !== 'Global (All Corridors)' ? true : true;
+      const matchesMarket =
+        operatingMarket === 'Global (All Corridors)' ||
+        (operatingMarket === 'East Africa (EAC)' ? EAC.includes(item.countryCode) : item.countryCode === 'KE');
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
@@ -198,7 +244,7 @@ export default function App() {
     });
   }, [wantedRequests, selectedDept, searchQuery]);
 
-  // Initiate a Facilitated Transaction from a Listing (persists to PostgreSQL when authenticated)
+  // Initiate a Facilitated Transaction from a Listing
   const handleInitiateTransaction = async (listing: MarketplaceListing, qty: number) => {
     const subtotal = listing.unitPrice * qty;
     const fee = Math.round(subtotal * 0.02 * 100) / 100;
@@ -225,7 +271,7 @@ export default function App() {
           persistedRef = String(dbTx.transaction_reference || ref);
         }
       } catch {
-        // Fallback smoothly to local state if offline
+        // Fall back to local state if offline
       }
     }
 
@@ -258,7 +304,7 @@ export default function App() {
     notify(`Transaction ${persistedRef} initiated with auditable agreement & escrow readiness.`);
   };
 
-  // Advance Transaction Lifecycle Step (Section 5 + PostgreSQL persistence)
+  // Advance Transaction Lifecycle Step
   const advanceTransactionStage = async (txId: string) => {
     const targetTx = transactions.find((t) => t.id === txId);
     const order: LifecycleStage[] = [
@@ -276,7 +322,7 @@ export default function App() {
         try {
           await updateLiveTransactionStage(txId, currentUser.id, nextStage);
         } catch {
-          // Keep local state updated
+          // Update local state
         }
       }
     }
@@ -336,6 +382,19 @@ export default function App() {
         },
       ],
     };
+
+    if (currentUser && quoteModalWanted.buyerUserId) {
+      createLiveOffer({
+        senderUserId: currentUser.id,
+        recipientUserId: quoteModalWanted.buyerUserId,
+        wantedRequestId: quoteModalWanted.id,
+        quantity: quoteModalWanted.desiredQuantity,
+        unitPrice: price,
+        currency: quoteModalWanted.currency,
+        deliveryTerms: '',
+        notes,
+      }).catch((err) => console.warn('Offer not saved', err));
+    }
 
     setThreads([newThread, ...threads]);
     setActiveThreadId(newThread.id);
@@ -497,7 +556,7 @@ export default function App() {
           reference: providerRef,
         });
       } catch {
-        // Fallback smoothly
+        // Fall back to local state
       }
     }
     notify(`Payment attempt ${providerRef} logged via ${provider}.`);
@@ -518,7 +577,7 @@ export default function App() {
           currency: tx.originalCurrency,
         });
       } catch {
-        // Fallback smoothly
+        // Fall back to local state
       }
     }
     setActiveNav('logistics');
@@ -598,19 +657,19 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-dvh flex flex-col bg-slate-50 text-slate-900">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-emerald-500/40 flex items-center gap-2.5 text-sm">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-emerald-500/40 flex items-center gap-2.5 text-sm">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Top Commercial Bar */}
-      <header className="sticky top-0 z-40 bg-[#0B0F17] text-white border-b border-slate-800">
+      {/* Header */}
+      <header className="md:sticky md:top-0 z-40 bg-[#0B0F17] text-white border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand Identity */}
+          {/* Brand */}
           <div
             onClick={() => setActiveNav('home')}
             className="flex items-center gap-3 cursor-pointer"
@@ -629,7 +688,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Global Discovery Search */}
+          {/* Search */}
           <div className="flex-1 max-w-xl min-w-[240px]">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -643,7 +702,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Operating Market + Multi-Currency Switcher + Quick Actions */}
+          {/* Market, currency and quick actions */}
           <div className="flex items-center gap-2.5 flex-wrap">
             <select
               value={operatingMarket}
@@ -1062,7 +1121,6 @@ export default function App() {
                     className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between shadow-sm hover:shadow-md transition"
                   >
                     <div>
-                      <AddToCart item={item} />
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-mono text-slate-500">{item.referenceCode}</span>
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold capitalize">
@@ -1094,7 +1152,7 @@ export default function App() {
                         </span>
                         <span className="flex items-center gap-1 font-medium text-slate-800">
                           <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                          {item.reputation} ({item.completedDeals})
+                          {item.completedDeals > 0 ? `${item.reputation} (${item.completedDeals})` : 'New seller'}
                         </span>
                       </div>
 
@@ -1902,9 +1960,6 @@ export default function App() {
         </div>
       )}
 
-      <CartDrawer />
-      <Orders />
-
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
@@ -1915,7 +1970,7 @@ export default function App() {
       <footer className="bg-[#0B0F17] text-slate-400 border-t border-slate-800 mt-12">
         <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div>
-            <a href="/terms.html">Terms</a> <a href="/privacy.html">Privacy</a> <span className="font-bold text-white">RAVENPORT</span> — International Commercial
+            <span className="font-bold text-white">RAVENPORT</span> — International Commercial
             Marketplace & Transaction Facilitation Network.
           </div>
           <div className="text-slate-500">

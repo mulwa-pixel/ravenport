@@ -24,7 +24,7 @@ export default function ListingImageUpload({ userId, onUploaded }: Props) {
     setLoading(true);
 
     // local previews
-    const local = Array.from(files).map((f) => URL.createObjectURL(f));
+    const local = Array.from(files as FileList).map((f) => URL.createObjectURL(f));
     setPreviews((p) => [...p, ...local].slice(0, 6));
 
     try {

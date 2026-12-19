@@ -68,6 +68,7 @@ export interface MarketplaceListing {
 
 export interface WantedRequest {
   id: string;
+  buyerUserId?: string;
   referenceCode: string;
   department: DepartmentSlug;
   title: string;

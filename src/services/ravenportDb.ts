@@ -33,12 +33,12 @@ export async function fetchLiveListings(): Promise<MarketplaceListing[] | null> 
     countryCode: 'KE',
     countryName: 'Kenya',
     crossBorder: true,
-    sellerName: String((row.specs as Record<string, string>)?.sellerName || 'Verified RAVENPORT Member'),
+    sellerName: String((row.specs as Record<string, string>)?.sellerName || 'RAVENPORT Member'),
     sellerRoles: ['Seller', 'Buyer'],
-    verified: true,
-    reputation: 4.95,
-    completedDeals: 18,
-    condition: String(row.condition || 'Verified'),
+    verified: false,
+    reputation: 0,
+    completedDeals: 0,
+    condition: String(row.condition || 'Not specified'),
     specs: (row.specs as Record<string, string>) || {},
   }));
 }
@@ -107,6 +107,7 @@ export async function fetchLiveWantedRequests(): Promise<WantedRequest[] | null>
 
   return data.map((row: Record<string, unknown>) => ({
     id: String(row.id),
+    buyerUserId: String(row.buyer_user_id || ''),
     referenceCode: String(row.reference_code || 'RVP-WNT-LIVE'),
     department: (row.department_slug as DepartmentSlug) || 'agriculture',
     title: String(row.title),
