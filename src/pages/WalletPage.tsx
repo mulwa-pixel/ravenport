@@ -1,20 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Wallet, CreditCard, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
-import { fetchUserSettlements, initiatePayment } from '../services/ravenportDbExtended';
-import type { CommercialTransaction, CurrencyCode } from '../types/ravenport';
+import { fetchUserSettlements } from '../services/ravenportDbExtended';
+import { startPaystackCheckout } from '../services/ravenportDb';
+import type { CommercialTransaction } from '../types/ravenport';
 import type { User } from '@supabase/supabase-js';
 
 interface Props {
   user: User | null;
   transactions: CommercialTransaction[];
   notify: (msg: string) => void;
-  onAdvanceStage?: (txId: string) => void;
 }
 
-export default function WalletPage({ user, transactions, notify, onAdvanceStage }: Props) {
+export default function WalletPage({ user, transactions, notify }: Props) {
   const [settlements, setSettlements] = useState<Record<string, unknown>[]>([]);
   const [payingTx, setPayingTx] = useState<string | null>(null);
-  const [provider, setProvider] = useState<'demo' | 'mpesa_daraja' | 'pesapal'>('demo');
+  
 
   useEffect(() => {
     if (!user) return;
@@ -30,26 +30,27 @@ export default function WalletPage({ user, transactions, notify, onAdvanceStage 
       notify('Sign in to initiate payment');
       return;
     }
+    if (!user.email) {
+      notify('Your account needs a verified email address before payment.');
+      return;
+    }
     setPayingTx(tx.id);
     try {
-      await initiatePayment({
+      const result = await startPaystackCheckout({
         transactionId: tx.id,
-        userId: user.id,
-        provider,
-        paymentMethod: provider === 'mpesa_daraja' ? 'mpesa_stk' : provider === 'pesapal' ? 'card' : 'demo_escrow',
+        email: user.email,
         amount: tx.originalAmount + tx.platformFee,
-        currency: tx.originalCurrency as CurrencyCode,
+        currency: tx.originalCurrency,
       });
-      notify(
-        provider === 'demo'
-          ? `Demo payment confirmed for ${tx.reference}. Escrow recorded.`
-          : `Payment initiated via ${provider}. Awaiting provider confirmation.`
-      );
-      onAdvanceStage?.(tx.id);
-    } catch {
-      notify('Payment initiation failed');
+      if (result?.authorization_url) {
+        window.location.assign(result.authorization_url);
+        return;
+      }
+      throw new Error(result?.error || 'The payment provider did not return a checkout URL.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Payment initialization failed.');
+      setPayingTx(null);
     }
-    setPayingTx(null);
   };
 
   return (
@@ -57,7 +58,7 @@ export default function WalletPage({ user, transactions, notify, onAdvanceStage 
       <div>
         <h1 className="text-2xl font-bold text-white mb-1">Wallet & Payments</h1>
         <p className="text-slate-400 text-sm">
-          Licensed-provider payment attempts, escrow records and settlements. RAVENPORT does not hold funds without authorization.
+          Payments are processed by the configured payment provider. A successful charge does not mean RAVENPORT holds funds in regulated escrow.
         </p>
       </div>
 
@@ -78,16 +79,6 @@ export default function WalletPage({ user, transactions, notify, onAdvanceStage 
 
       <div className="bg-slate-900/80 border border-slate-700 rounded-2xl p-6">
         <h3 className="font-semibold text-white mb-3 flex items-center gap-2"><Wallet size={16} /> Pay on open transactions</h3>
-        <div className="mb-4">
-          <label className="text-xs text-slate-400 block mb-1">Payment provider</label>
-          <select value={provider} onChange={(e) => setProvider(e.target.value as typeof provider)}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
-            <option value="demo">Demo escrow (instant confirm)</option>
-            <option value="mpesa_daraja">M-Pesa (Daraja) — stub</option>
-            <option value="pesapal">Pesapal / Card — stub</option>
-          </select>
-        </div>
-
         {pendingPayments.length === 0 ? (
           <p className="text-slate-500 text-sm">No transactions awaiting payment.</p>
         ) : (

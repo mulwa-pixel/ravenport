@@ -19,7 +19,10 @@ async function uploadToBucket(
   const urls: string[] = [];
 
   for (const file of list) {
-    if (file.size > maxMb * 1024 * 1024) {
+    if (bucket === LISTING_BUCKET && !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) {
+      throw new Error(`${file.name} must be a JPG, PNG, WebP or AVIF image.`);
+    }
+    if (file.size <= 0 || file.size > maxMb * 1024 * 1024) {
       throw new Error(`${file.name} is larger than ${maxMb}MB`);
     }
     const ext = file.name.split('.').pop() || 'bin';

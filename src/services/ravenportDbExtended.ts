@@ -110,69 +110,6 @@ export async function fetchUserSettlements(userId: string) {
   return data || [];
 }
 
-export async function initiatePayment(params: {
-  transactionId: string;
-  userId: string;
-  provider: 'mpesa_daraja' | 'pesapal' | 'flutterwave' | 'stripe' | 'demo';
-  paymentMethod: string;
-  amount: number;
-  currency: CurrencyCode;
-}) {
-  if (!isSupabaseConfigured || !supabase) return null;
-
-  const providerRef = `${params.provider.toUpperCase()}-${Date.now()}`;
-
-  const { data: attempt, error } = await supabase
-    .from('payment_attempts')
-    .insert({
-      transaction_id: params.transactionId,
-      provider: params.provider,
-      payment_method: params.paymentMethod,
-      amount: params.amount,
-      currency_code: params.currency,
-      status: params.provider === 'demo' ? 'succeeded' : 'pending_provider',
-      provider_reference: providerRef,
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-
-  // Demo provider: immediately record payment + advance stage
-  if (params.provider === 'demo') {
-    await supabase.from('payment_records').insert({
-      transaction_id: params.transactionId,
-      payment_attempt_id: attempt.id,
-      entry_type: 'escrow_deposit',
-      amount: params.amount,
-      currency_code: params.currency,
-      external_receipt_no: providerRef,
-    });
-
-    await supabase
-      .from('transactions')
-      .update({ lifecycle_stage: 'payment_confirmed', updated_at: new Date().toISOString() })
-      .eq('id', params.transactionId);
-
-    await supabase.from('audit_logs').insert({
-      actor_user_id: params.userId,
-      entity_table: 'transactions',
-      entity_id: params.transactionId,
-      action: 'PAYMENT_CONFIRMED_DEMO',
-      payload_snapshot: { providerRef, amount: params.amount },
-    });
-  } else {
-    await supabase
-      .from('transactions')
-      .update({ lifecycle_stage: 'payment_initiated', updated_at: new Date().toISOString() })
-      .eq('id', params.transactionId);
-  }
-
-  return attempt;
-}
-
-// ---------- Disputes ----------
-
 export async function openDispute(params: {
   transactionId: string;
   userId: string;

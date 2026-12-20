@@ -57,16 +57,11 @@ import { AuthModal } from './components/AuthModal';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import {
   createLiveListing,
-  createLiveShipment,
   createLiveTransaction,
   createLiveWantedRequest,
   fetchLiveListings,
   fetchLiveTransactions,
   fetchLiveWantedRequests,
-  recordLicensedPaymentAttempt,
-  updateLiveTransactionStage,
-  createLiveMessage,
-  createLiveOffer,
   startPaystackCheckout,
 } from './services/ravenportDb';
 import { computeOpportunityMatches, COUNTRY_COMPLIANCE_RULES } from './services/ravenportIntelligence';
@@ -75,32 +70,15 @@ import type { User } from '@supabase/supabase-js';
 const LIFECYCLE_STEPS: { key: LifecycleStage; label: string }[] = [
   { key: 'agreement', label: 'Agreement' },
   { key: 'payment_initiated', label: 'Payment Init' },
-  { key: 'payment_confirmed', label: 'Escrow Confirmed' },
+  { key: 'payment_confirmed', label: 'Payment Confirmed' },
   { key: 'fulfilment', label: 'Fulfilment / Transit' },
   { key: 'completion_confirmed', label: 'Receipt Verified' },
   { key: 'settled', label: 'Settled' },
 ];
 
-// Demo mode only: keeps data on this device. With Supabase configured, the database is the source.
-function useDemoState<T>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => {
-    if (isSupabaseConfigured) return initial;
-    try {
-      const saved = localStorage.getItem(`rvp:${key}`);
-      return saved ? (JSON.parse(saved) as T) : initial;
-    } catch {
-      return initial;
-    }
-  });
-  React.useEffect(() => {
-    if (isSupabaseConfigured) return;
-    try {
-      localStorage.setItem(`rvp:${key}`, JSON.stringify(value));
-    } catch {
-      /* storage full or blocked */
-    }
-  }, [key, value]);
-  return [value, setValue] as const;
+// Start with empty runtime collections; only records fetched from the live backend are displayed.
+function useInitialState<T>(_key: string, initial: T) {
+  return useState<T>(initial);
 }
 
 const EAC = ['KE', 'UG', 'TZ', 'RW', 'BI', 'SS', 'CD', 'SO'];
@@ -116,20 +94,15 @@ export default function App() {
   const [selectedDept, setSelectedDept] = useState<DepartmentSlug | 'all'>('all');
 
   // Core Two-Directional Marketplace State
-  const [listings, setListings] = useDemoState<MarketplaceListing[]>('listings', INITIAL_LISTINGS);
-  const [wantedRequests, setWantedRequests] = useDemoState<WantedRequest[]>('wantedRequests', INITIAL_WANTED_REQUESTS);
-  const [transactions, setTransactions] = useDemoState<CommercialTransaction[]>('transactions', INITIAL_TRANSACTIONS);
+  const [listings, setListings] = useInitialState<MarketplaceListing[]>('listings', INITIAL_LISTINGS);
+  const [wantedRequests, setWantedRequests] = useInitialState<WantedRequest[]>('wantedRequests', INITIAL_WANTED_REQUESTS);
+  const [transactions, setTransactions] = useInitialState<CommercialTransaction[]>('transactions', INITIAL_TRANSACTIONS);
   const [shipments] = useState(INITIAL_SHIPMENTS);
-  const [threads, setThreads] = useDemoState<NegotiationThread[]>('threads', INITIAL_THREADS);
-  const [activeThreadId, setActiveThreadId] = useState<string>(INITIAL_THREADS[0].id);
+  const [threads] = useState<NegotiationThread[]>(INITIAL_THREADS);
+  const [activeThreadId, setActiveThreadId] = useState<string>('');
 
-  // Multi-Role Account Profile
-  const [activeRoles] = useState<string[]>([
-    'Buyer',
-    'Seller / Producer',
-    'Transporter',
-    'Service Provider',
-  ]);
+  // Account Profile
+  const [activeRoles] = useState<string[]>([]);
 
   // Modals & Interactive Forms
   const [showPublishModal, setShowPublishModal] = useState<'listing' | 'wanted' | null>(null);
@@ -249,179 +222,58 @@ export default function App() {
 
   // Initiate a Facilitated Transaction from a Listing
   const handleInitiateTransaction = async (listing: MarketplaceListing, qty: number) => {
-    const subtotal = listing.unitPrice * qty;
-    const fee = Math.round(subtotal * 0.02 * 100) / 100;
-    const ref = `RVP-2026-${listing.countryCode}-${Math.floor(10000 + Math.random() * 89999)}`;
-
-    let persistedId = `tx-${Date.now()}`;
-    let persistedRef = ref;
-
-    if (currentUser) {
-      try {
-        const sellerId = listing.sellerUserId;
-        if (!sellerId) {
-          notify('This listing has no seller account linked. Seller must publish while signed in.');
-          return;
-        }
-        if (sellerId === currentUser.id) {
-          notify('You cannot buy your own listing.');
-          return;
-        }
-        const dbTx = await createLiveTransaction({
-          buyerUserId: currentUser.id,
-          sellerUserId: sellerId,
-          listingId: listing.id,
-          workflowType: listing.workflowType,
-          mode: 'facilitated',
-          currency: listing.originalCurrency,
-          subtotal,
-          platformFee: fee,
-          origin: listing.location,
-          destination: 'Nairobi Commercial Hub, Kenya',
-          itemTitle: listing.title,
-          quantity: qty,
-        });
-        if (dbTx) {
-          persistedId = String(dbTx.id);
-          persistedRef = String(dbTx.transaction_reference || ref);
-        }
-      } catch {
-        // Fall back to local state if offline
-      }
+    if (!currentUser || !isSupabaseConfigured) {
+      notify('Sign in to start a transaction.');
+      return;
+    }
+    if (!listing.sellerUserId) {
+      notify('This listing is missing its seller account. Contact support before proceeding.');
+      return;
+    }
+    if (listing.sellerUserId === currentUser.id) {
+      notify('You cannot buy your own listing.');
+      return;
+    }
+    if (!Number.isFinite(qty) || qty <= 0 || qty > listing.quantityAvailable) {
+      notify('Enter a valid quantity within the available stock.');
+      return;
     }
 
-    const newTx: CommercialTransaction = {
-      id: persistedId,
-      reference: persistedRef,
-      title: `${qty} ${listing.unit} — ${listing.title}`,
-      counterparty: listing.sellerName,
-      roleInDeal: 'Buyer',
-      workflowType: listing.workflowType,
-      mode: 'facilitated' as const,
-      stage: 'agreement',
-      originalAmount: subtotal,
-      originalCurrency: listing.originalCurrency,
-      settlementCurrency: listing.originalCurrency,
-      platformFee: fee,
-      origin: listing.location,
-      destination: 'Nairobi Commercial Hub, Kenya',
-      updatedAt: 'Just now',
-      auditTrail: [
-        {
-          time: 'Just now',
-          event: `Transaction ${persistedRef} created under ${listing.workflowType.toUpperCase()} workflow`,
-          actor: currentUser ? 'Supabase + Engine' : 'Ravenport Engine',
-        },
-      ],
-    };
-    setTransactions([newTx, ...transactions]);
-    setSelectedListing(null);
-    setActiveNav('transactions');
-    notify(`Transaction ${persistedRef} initiated with auditable agreement & escrow readiness.`);
+    const subtotal = listing.unitPrice * qty;
+    const fee = Math.round(subtotal * 0.02 * 100) / 100;
+    try {
+      const dbTx = await createLiveTransaction({
+        buyerUserId: currentUser.id,
+        sellerUserId: listing.sellerUserId,
+        listingId: listing.id,
+        workflowType: listing.workflowType,
+        mode: 'facilitated',
+        currency: listing.originalCurrency,
+        subtotal,
+        platformFee: fee,
+        origin: listing.location,
+        destination: listing.location,
+        itemTitle: listing.title,
+        quantity: qty,
+      });
+      if (!dbTx) throw new Error('The transaction could not be saved.');
+      const liveTransactions = await fetchLiveTransactions(currentUser.id);
+      if (liveTransactions) setTransactions(liveTransactions);
+      setSelectedListing(null);
+      setActiveNav('transactions');
+      notify('Transaction agreement created. Payment must be completed through the payment provider.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not create transaction.');
+    }
   };
 
   // Advance Transaction Lifecycle Step
-  const advanceTransactionStage = async (txId: string) => {
-    const targetTx = transactions.find((t) => t.id === txId);
-    const order: LifecycleStage[] = [
-      'agreement',
-      'payment_initiated',
-      'payment_confirmed',
-      'fulfilment',
-      'completion_confirmed',
-      'settled',
-    ];
-    if (targetTx && currentUser) {
-      const idx = order.indexOf(targetTx.stage);
-      if (idx >= 0 && idx < order.length - 1) {
-        const nextStage = order[idx + 1];
-        try {
-          await updateLiveTransactionStage(txId, currentUser.id, nextStage);
-        } catch {
-          // Update local state
-        }
-      }
-    }
-    setTransactions((prev) =>
-      prev.map((tx) => {
-        if (tx.id !== txId) return tx;
-        const idx = order.indexOf(tx.stage);
-        if (idx === -1 || idx >= order.length - 1) return tx;
-        const nextStage = order[idx + 1];
-        return {
-          ...tx,
-          stage: nextStage,
-          updatedAt: 'Just now',
-          auditTrail: [
-            ...tx.auditTrail,
-            {
-              time: 'Just now',
-              event: `Lifecycle transitioned to ${nextStage.replace('_', ' ').toUpperCase()}`,
-              actor: 'Verified Workflow Action',
-            },
-          ],
-        };
-      })
-    );
-    notify('Transaction lifecycle updated & recorded in immutable audit log.');
-  };
 
   // Submit Offer on Wanted Request
   const handleSendWantedOffer = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!quoteModalWanted) return;
-    const fd = new FormData(e.currentTarget);
-    const price = Number(fd.get('offeredPrice'));
-    const notes = String(fd.get('notes') || '');
-
-    const newThread: NegotiationThread = {
-      id: `thr-${Date.now()}`,
-      subjectRef: quoteModalWanted.referenceCode,
-      subjectTitle: quoteModalWanted.title,
-      counterparty: quoteModalWanted.buyerName,
-      counterpartyBadge: quoteModalWanted.buyerVerified ? 'Verified Buyer' : 'Registered Buyer',
-      lastOfferPrice: price,
-      lastOfferQty: quoteModalWanted.desiredQuantity,
-      unit: quoteModalWanted.unit,
-      currency: quoteModalWanted.currency,
-      status: 'pending',
-      messages: [
-        {
-          id: `msg-${Date.now()}`,
-          sender: 'You (Supplier)',
-          isMe: true,
-          text:
-            notes ||
-            `Formal quotation submitted for ${quoteModalWanted.desiredQuantity} ${quoteModalWanted.unit}.`,
-          offerTag: `Quotation: ${formatMoney(price, quoteModalWanted.currency)}`,
-          timestamp: 'Just now',
-        },
-      ],
-    };
-
-    if (currentUser && quoteModalWanted.buyerUserId) {
-      createLiveOffer({
-        senderUserId: currentUser.id,
-        recipientUserId: quoteModalWanted.buyerUserId,
-        wantedRequestId: quoteModalWanted.id,
-        quantity: quoteModalWanted.desiredQuantity,
-        unitPrice: price,
-        currency: quoteModalWanted.currency,
-        deliveryTerms: '',
-        notes,
-      }).catch((err) => console.warn('Offer not saved', err));
-    }
-
-    setThreads([newThread, ...threads]);
-    setActiveThreadId(newThread.id);
-    setWantedRequests((prev) =>
-      prev.map((w) =>
-        w.id === quoteModalWanted.id ? { ...w, offersCount: w.offersCount + 1 } : w
-      )
-    );
+    notify('Supplier quotations are not yet connected to the live offers service. No quotation was sent.');
     setQuoteModalWanted(null);
-    setActiveNav('messages');
-    notify(`Formal quotation sent to ${quoteModalWanted.buyerName}.`);
   };
 
   // Publish New Listing or Wanted Request
@@ -429,217 +281,112 @@ export default function App() {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const dept = fd.get('department') as DepartmentSlug;
-    const title = String(fd.get('title'));
-    const description = String(fd.get('description'));
+    const title = String(fd.get('title') || '').trim();
+    const description = String(fd.get('description') || '').trim();
     const qty = Number(fd.get('quantity'));
-    const unit = String(fd.get('unit'));
+    const unit = String(fd.get('unit') || '').trim();
     const price = Number(fd.get('price'));
     const currency = fd.get('currency') as CurrencyCode;
-    const location = String(fd.get('location'));
+    const location = String(fd.get('location') || '').trim();
+
+    if (!isSupabaseConfigured || !supabase || !currentUser) {
+      notify('Sign in and connect the live marketplace service before publishing. Publishing requires a signed-in account and live marketplace connection.');
+      return;
+    }
+    if (!title || !description || !unit || !location ||
+        !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
+      notify('Enter a valid title, description, positive quantity, price, unit and location.');
+      return;
+    }
 
     const wfType =
-      dept === 'agriculture'
-        ? 'agricultural'
-        : dept === 'digital'
-        ? 'digital'
-        : dept === 'services'
-        ? 'service'
-        : dept === 'property'
-        ? 'property'
-        : 'physical';
+      dept === 'agriculture' ? 'agricultural' :
+      dept === 'digital' ? 'digital' :
+      dept === 'services' ? 'service' :
+      dept === 'property' ? 'property' : 'physical';
 
-    if (showPublishModal === 'listing') {
-      let id = `lst-${Date.now()}`;
-      let refCode = `RVP-LST-${Math.floor(1050 + Math.random() * 8900)}`;
-      if (currentUser) {
-        try {
-          const created = await createLiveListing({
-            userId: currentUser.id,
-            department: dept,
-            workflowType: wfType,
-            title,
-            description,
-            quantity: qty,
-            unit,
-            unitPrice: price,
-            currency,
-            location,
-            sellerName: currentUser.email || 'Verified RAVENPORT Seller',
-          });
-          if (created) {
-            id = String(created.id);
-            refCode = String(created.reference_code || refCode);
-            if (listingImageUrls.length > 0 && created?.id) {
-              await attachListingImages(String(created.id), listingImageUrls);
-            }
-          }
-        } catch {
-          // Fallback to local state
+    try {
+      if (showPublishModal === 'listing') {
+        const created = await createLiveListing({
+          userId: currentUser.id,
+          department: dept,
+          workflowType: wfType,
+          title,
+          description,
+          quantity: qty,
+          unit,
+          unitPrice: price,
+          currency,
+          location,
+          sellerName: currentUser.email || 'RAVENPORT seller',
+        });
+        if (!created) throw new Error('The listing could not be saved. Please try again.');
+        if (listingImageUrls.length > 0) {
+          await attachListingImages(String(created.id), listingImageUrls);
         }
+        const liveListings = await fetchLiveListings();
+        if (liveListings) setListings(liveListings);
+        notify('Your listing has been published.');
+      } else if (showPublishModal === 'wanted') {
+        const deadline = String(fd.get('deadline') || '');
+        const created = await createLiveWantedRequest({
+          userId: currentUser.id,
+          department: dept,
+          title,
+          qualitySpecs: description,
+          quantity: qty,
+          unit,
+          targetBudget: price,
+          currency,
+          deliveryLocation: location,
+          requiredByDate: deadline,
+        });
+        if (!created) throw new Error('The wanted request could not be saved.');
+        const liveRequests = await fetchLiveWantedRequests();
+        if (liveRequests) setWantedRequests(liveRequests);
+        setActiveNav('wanted');
+        notify('Your wanted request has been published.');
       }
       setListingImageUrls([]);
-      const newListing: MarketplaceListing = {
-        id,
-        referenceCode: refCode,
-        department: dept,
-        workflowType: wfType,
-        title,
-        description,
-        quantityAvailable: qty,
-        unit,
-        unitPrice: price,
-        originalCurrency: currency,
-        location,
-        countryCode: 'KE',
-        countryName: 'Kenya',
-        crossBorder: true,
-        sellerName: currentUser?.email || 'Your Commercial Account',
-        sellerRoles: activeRoles,
-        verified: true,
-        reputation: 5.0,
-        completedDeals: 12,
-        condition: 'Verified Offer',
-        specs: { 'Origin Market': location, 'Listing Currency': currency },
-      };
-      setListings([newListing, ...listings]);
-      notify(`Listing ${newListing.referenceCode} published to RAVENPORT.`);
-    } else if (showPublishModal === 'wanted') {
-      let id = `wnt-${Date.now()}`;
-      let refCode = `RVP-WNT-${Math.floor(410 + Math.random() * 580)}`;
-      const deadline = String(fd.get('deadline') || '2026-12-30');
-      if (currentUser) {
-        try {
-          const created = await createLiveWantedRequest({
-            userId: currentUser.id,
-            department: dept,
-            title,
-            qualitySpecs: description,
-            quantity: qty,
-            unit,
-            targetBudget: price,
-            currency,
-            deliveryLocation: location,
-            requiredByDate: deadline,
-          });
-          if (created) {
-            id = String(created.id);
-            refCode = String(created.reference_code || refCode);
-          }
-        } catch {
-          // Fallback to local state
-        }
-      }
-      const newWanted: WantedRequest = {
-        id,
-        referenceCode: refCode,
-        department: dept,
-        title,
-        qualitySpecs: description,
-        desiredQuantity: qty,
-        unit,
-        targetBudget: price,
-        currency,
-        deliveryLocation: location,
-        countryName: 'Kenya',
-        requiredByDate: deadline,
-        buyerName: currentUser?.email || 'Your Commercial Account',
-        buyerVerified: true,
-        offersCount: 0,
-        status: 'open',
-      };
-      setWantedRequests([newWanted, ...wantedRequests]);
-      setActiveNav('wanted');
-      notify(`Wanted Request ${newWanted.referenceCode} broadcast to verified suppliers.`);
+      setShowPublishModal(null);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not publish. Please try again.');
     }
-    setShowPublishModal(null);
   };
 
   const handleInitiatePspPayment = async (
     txId: string,
     amount: number,
-    currency: CurrencyCode,
-    provider = 'M-Pesa Daraja / Licensed PSP'
+    currency: CurrencyCode
   ) => {
-    const providerRef = `PSP-${Date.now()}`;
-    if (currentUser) {
-      try {
-        await recordLicensedPaymentAttempt({
-          transactionId: txId,
-          provider,
-          paymentMethod: 'escrow_milestone',
-          amount,
-          currency,
-          reference: providerRef,
-        });
-      } catch {
-        // Fall back to local state
-      }
+    if (!currentUser?.email || !isSupabaseConfigured) {
+      notify('Sign in to initiate a facilitated payment.');
+      return;
     }
-    notify(`Payment attempt ${providerRef} logged via ${provider}.`);
+    try {
+      const result = await startPaystackCheckout({
+        transactionId: txId,
+        email: currentUser.email,
+        amount,
+        currency,
+      });
+      if (result?.authorization_url) {
+        window.location.assign(result.authorization_url);
+      } else {
+        notify(result?.error || 'The payment provider did not return a checkout link.');
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Payment initialization failed.');
+    }
   };
 
-  const handleDispatchShipment = async (tx: CommercialTransaction) => {
-    const trackingCode = `RVP-SHP-${Math.floor(10000 + Math.random() * 89999)}`;
-    if (currentUser) {
-      try {
-        await createLiveShipment({
-          transactionId: tx.id,
-          transporterUserId: currentUser.id,
-          trackingCode,
-          origin: tx.origin,
-          destination: tx.destination,
-          cargo: tx.title,
-          transportFee: Math.round(tx.originalAmount * 0.05),
-          currency: tx.originalCurrency,
-        });
-      } catch {
-        // Fall back to local state
-      }
-    }
-    setActiveNav('logistics');
-    notify(`Shipment ${trackingCode} created for ${tx.reference}.`);
-  };
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
 
+
   const handleSendNegotiationMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim() && !counterPriceInput.trim()) return;
-    const numericCounter = counterPriceInput ? Number(counterPriceInput) : undefined;
-
-    setThreads((prev) =>
-      prev.map((t) => {
-        if (t.id !== activeThread.id) return t;
-        return {
-          ...t,
-          lastOfferPrice: numericCounter ?? t.lastOfferPrice,
-          status: numericCounter ? 'countered' : t.status,
-          messages: [
-            ...t.messages,
-            {
-              id: `m-${Date.now()}`,
-              sender: 'You (Multi-Role Account)',
-              isMe: true,
-              text: chatInput.trim() || 'Updated commercial offer terms submitted.',
-              offerTag: numericCounter
-                ? `Counter-Offer: ${formatMoney(numericCounter, t.currency)} / ${t.unit}`
-                : undefined,
-              timestamp: 'Just now',
-            },
-          ],
-        };
-      })
-    );
-    if (currentUser) {
-      createLiveMessage({
-        senderUserId: currentUser.id,
-        body: chatInput.trim() || 'Updated commercial offer terms submitted.',
-        offerAmount: numericCounter,
-        currency: activeThread.currency,
-      }).catch(() => {});
-    }
-    setChatInput('');
-    setCounterPriceInput('');
+    notify('Messaging is not yet connected to the live conversation service. Your message was not sent.');
   };
 
   const NAV_ITEMS: { id: NavSection; label: string; icon: React.ReactNode; badge?: number }[] = [
@@ -652,12 +399,6 @@ export default function App() {
       icon: <ArrowLeftRight className="w-4 h-4" />,
       badge: wantedRequests.length,
     },
-    {
-      id: 'messages',
-      label: 'Messages',
-      icon: <MessageSquare className="w-4 h-4" />,
-      badge: threads.length,
-    },
     { id: 'my_marketplace', label: 'My Marketplace', icon: <Briefcase className="w-4 h-4" /> },
     {
       id: 'transactions',
@@ -665,11 +406,9 @@ export default function App() {
       icon: <ShieldCheck className="w-4 h-4" />,
       badge: transactions.length,
     },
-    { id: 'logistics', label: 'Logistics', icon: <Truck className="w-4 h-4" /> },
     { id: 'wallet', label: 'Wallet', icon: <Wallet className="w-4 h-4" /> },
     { id: 'disputes', label: 'Disputes', icon: <Scale className="w-4 h-4" /> },
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'admin', label: 'Admin', icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'profile', label: 'Profile', icon: <UserCheck className="w-4 h-4" /> },
   ];
 
@@ -829,7 +568,7 @@ export default function App() {
                     <span>Kenya Launch Hub • Cross-Border Commercial Facilitation Network</span>
                   </div>
                   <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight leading-tight">
-                    Connect Supply With Demand. Complete Verified Transactions.
+                    Connect Supply With Demand. Manage Commercial Transactions.
                   </h1>
                   <p className="text-sm md:text-base text-slate-300 leading-relaxed">
                     RAVENPORT is a multi-sided commercial environment where farmers, manufacturers,
@@ -869,19 +608,7 @@ export default function App() {
                   <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
                     <p className="text-xs text-slate-400">Open Wanted RFQs</p>
                     <p className="text-2xl font-bold text-amber-400 mt-1">{wantedRequests.length}</p>
-                    <p className="text-[11px] text-slate-300 mt-1">Direct Supplier Bidding</p>
-                  </div>
-                  <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
-                    <p className="text-xs text-slate-400">Active Roles (You)</p>
-                    <p className="text-2xl font-bold text-emerald-400 mt-1">{activeRoles.length}</p>
-                    <p className="text-[11px] text-slate-300 mt-1">Multi-Role Enabled</p>
-                  </div>
-                  <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
-                    <p className="text-xs text-slate-400">Backend Status</p>
-                    <p className="text-sm font-bold text-white mt-2">
-                      {isSupabaseConfigured ? 'Supabase Live' : 'Local Seed + SQL Ready'}
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-1">PostgreSQL Schema Ready</p>
+                    <p className="text-[11px] text-slate-300 mt-1">Open buyer requests</p>
                   </div>
                 </div>
               </div>
@@ -934,7 +661,7 @@ export default function App() {
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                       Direction A • Supply
                     </span>
-                    <h3 className="text-base font-bold text-slate-900">Latest Verified Listings</h3>
+                    <h3 className="text-base font-bold text-slate-900">Latest Supply Listings</h3>
                   </div>
                   <button
                     onClick={() => setActiveNav('explore')}
@@ -973,6 +700,11 @@ export default function App() {
                       </div>
                     );
                   })}
+                  {listings.length === 0 && (
+                    <p className="rounded-xl bg-slate-50 border border-dashed border-slate-300 p-4 text-sm text-slate-500">
+                      No supply listings have been published yet. Check back soon or sign in to publish an offer.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1193,6 +925,15 @@ export default function App() {
                   </div>
                 );
               })}
+              {filteredListings.length === 0 && (
+                <div className="md:col-span-2 lg:col-span-3 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                  <h3 className="font-semibold text-slate-900">No matching listings</h3>
+                  <p className="mt-2 text-sm text-slate-500">There are no published offers matching these filters yet.</p>
+                  <button onClick={() => { setSearchQuery(''); setSelectedDept('all'); }} className="mt-3 text-sm font-semibold text-emerald-700 hover:underline">
+                    Clear filters
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1259,8 +1000,7 @@ export default function App() {
                   Wanted Requests — "What I Need" (Reverse Marketplace)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Buyers broadcast verified procurement needs; suppliers compete with structured
-                  quotations
+                  Buyers can publish procurement needs and connect with potential suppliers.
                 </p>
               </div>
               <button
@@ -1312,12 +1052,6 @@ export default function App() {
                       <p className="text-xl font-extrabold text-slate-900">
                         {formatMoney(budgetConverted, displayCurrency)}
                       </p>
-                      <button
-                        onClick={() => setQuoteModalWanted(w)}
-                        className="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition"
-                      >
-                        Respond With Quotation
-                      </button>
                     </div>
                   </div>
                 );
@@ -1429,6 +1163,13 @@ export default function App() {
           </div>
         )}
 
+        {activeNav === 'messages' && !activeThread && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+            <h2 className="text-lg font-semibold text-slate-900">No conversations yet</h2>
+            <p className="mt-2 text-sm text-slate-500">Your buyer and seller conversations will appear here when you receive or send an enquiry.</p>
+          </div>
+        )}
+
         {/* MY MARKETPLACE DASHBOARD */}
         {activeNav === 'my_marketplace' && (
           <div className="space-y-6">
@@ -1436,7 +1177,7 @@ export default function App() {
               <div>
                 <h2 className="text-xl font-bold text-slate-900">My Commercial Operations</h2>
                 <p className="text-xs text-slate-500">
-                  Manage active supply listings, procurement requests, and multi-role permissions
+                  Manage your published supply listings and procurement requests.
                 </p>
               </div>
               <div className="flex gap-2">
@@ -1457,18 +1198,14 @@ export default function App() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white border border-slate-200 rounded-2xl p-5">
-                <p className="text-xs text-slate-500">Reputation & Trust Score</p>
-                <p className="text-2xl font-extrabold text-slate-900 mt-1">4.96 / 5.00</p>
-                <p className="text-xs text-emerald-700 mt-1">100% Verified Transaction Reviews</p>
+                <p className="text-xs text-slate-500">Your published listings</p>
+                <p className="text-2xl font-extrabold text-slate-900 mt-1">{listings.filter((listing) => listing.sellerUserId === currentUser?.id).length}</p>
+                <p className="text-xs text-slate-600 mt-1">Live listings linked to your account</p>
               </div>
               <div className="bg-white border border-slate-200 rounded-2xl p-5">
                 <p className="text-xs text-slate-500">Active Facilitated Deals</p>
                 <p className="text-2xl font-extrabold text-slate-900 mt-1">{transactions.length}</p>
-                <p className="text-xs text-slate-600 mt-1">Auditable Escrow & Milestone Ledgers</p>
-              </div>
-              <div className="bg-white border border-slate-200 rounded-2xl p-5">
-                <p className="text-xs text-slate-500">Enabled Account Roles</p>
-                <p className="text-sm font-bold text-slate-900 mt-2">{activeRoles.join(' • ')}</p>
+                <p className="text-xs text-slate-600 mt-1">Facilitated transactions</p>
               </div>
             </div>
           </div>
@@ -1479,11 +1216,10 @@ export default function App() {
           <div className="space-y-6">
             <div>
               <h2 className="text-xl font-bold text-slate-900">
-                Transaction Facilitation Engine & Immutable Audit Trail
+                Transactions
               </h2>
               <p className="text-xs text-slate-500">
-                Every commercial agreement receives a unique reference, locked FX rate, licensed PSP
-                escrow coordination, and category-specific fulfilment tracking
+                Track transaction agreements and payment status. Payment confirmation comes from the payment provider; fulfilment and seller payouts are managed separately.
               </p>
             </div>
 
@@ -1557,31 +1293,20 @@ export default function App() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          onClick={() =>
-                            handleInitiatePspPayment(tx.id, tx.originalAmount, tx.originalCurrency)
-                          }
-                          className="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-2.5 rounded-xl transition"
-                        >
-                          Initiate PSP Escrow
-                        </button>
-                        <button
-                          onClick={() => handleDispatchShipment(tx)}
-                          className="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2.5 rounded-xl transition"
-                        >
-                          Dispatch Freight
-                        </button>
-                        {tx.stage !== 'settled' ? (
+                        {tx.roleInDeal === 'Buyer' && ['agreement', 'payment_initiated'].includes(tx.stage) && (
                           <button
-                            onClick={() => advanceTransactionStage(tx.id)}
-                            className="bg-slate-900 hover:bg-emerald-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition"
+                            onClick={() => handleInitiatePspPayment(tx.id, tx.originalAmount, tx.originalCurrency)}
+                            className="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-2.5 rounded-xl transition"
                           >
-                            Advance Next Stage →
+                            Pay with Paystack
                           </button>
-                        ) : (
+                        )}
+                        {tx.stage === 'settled' ? (
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-2 rounded-xl">
-                            <CheckCircle2 className="w-4 h-4" /> Settled & Closed
+                            <CheckCircle2 className="w-4 h-4" /> Settled
                           </span>
+                        ) : (
+                          <span className="text-xs text-slate-500">Status updates are confirmed by platform events.</span>
                         )}
                       </div>
                     </div>
@@ -1650,6 +1375,11 @@ export default function App() {
                   </div>
                 </div>
               ))}
+              {shipments.length === 0 && (
+                <p className="md:col-span-2 rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
+                  No shipment tracking records are available yet.
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -1660,7 +1390,6 @@ export default function App() {
             user={currentUser}
             transactions={transactions}
             notify={notify}
-            onAdvanceStage={(txId) => advanceTransactionStage(txId)}
           />
         )}
 
@@ -1668,7 +1397,6 @@ export default function App() {
         {activeNav === 'disputes' && (
           <DisputesPage
             user={currentUser}
-            transactions={transactions}
             notify={notify}
           />
         )}
@@ -1701,7 +1429,7 @@ export default function App() {
             <p className="text-xs text-slate-600 leading-relaxed">{selectedListing.description}</p>
             <div className="bg-slate-50 p-3.5 rounded-xl text-xs space-y-1">
               <p>
-                <strong>Seller:</strong> {selectedListing.sellerName} (Verified)
+                <strong>Seller:</strong> {selectedListing.sellerName}
               </p>
               <p>
                 <strong>Available Quantity:</strong> {selectedListing.quantityAvailable}{' '}
@@ -1878,7 +1606,7 @@ export default function App() {
                   name="quantity"
                   type="number"
                   required
-                  defaultValue={10}
+                  
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1887,7 +1615,7 @@ export default function App() {
                 <input
                   name="unit"
                   required
-                  defaultValue="Metric Tons"
+                  placeholder="e.g. Metric Tons"
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1902,7 +1630,7 @@ export default function App() {
                   name="price"
                   type="number"
                   required
-                  defaultValue={50000}
+                  
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1929,7 +1657,7 @@ export default function App() {
               <input
                 name="location"
                 required
-                defaultValue="Nairobi, Kenya"
+                placeholder="City, country"
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
               />
             </div>
@@ -1942,7 +1670,7 @@ export default function App() {
                 <input
                   name="deadline"
                   type="date"
-                  defaultValue="2026-12-28"
+                  
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1991,7 +1719,7 @@ export default function App() {
             Marketplace & Transaction Facilitation Network.
           </div>
           <div className="text-slate-500">
-            Initial Market: Kenya • Architecture: React + TypeScript + Vite + Supabase PostgreSQL
+            Connecting buyers, suppliers and service providers across markets.
           </div>
         </div>
       </footer>

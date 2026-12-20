@@ -24,7 +24,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     setErrorMsg(null);
 
     if (!isSupabaseConfigured || !supabase) {
-      setErrorMsg('Supabase environment variables are not configured in .env.');
+      setErrorMsg('Account services are temporarily unavailable. Please try again later.');
       return;
     }
 
@@ -48,7 +48,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
           });
         }
 
-        onSuccess('Account created! Profile initialized. Check email if confirmation is enabled.');
+        onSuccess('Account created. Check your email if confirmation is required.');
         onClose();
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -65,7 +65,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
           });
         }
 
-        onSuccess('Signed in. Profile synced with RAVENPORT database.');
+        onSuccess('You are signed in.');
         onClose();
       }
     } catch (err: unknown) {
@@ -91,7 +91,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         </div>
 
         <p className="text-xs text-slate-500">
-          Multi-role commercial identity powered by Supabase Authentication & PostgreSQL Row Level Security.
+          Create an account or sign in to manage your marketplace activity.
         </p>
 
         {errorMsg && (
@@ -157,8 +157,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             {loading
               ? 'Processing...'
               : mode === 'signin'
-              ? 'Sign In & Sync Database'
-              : 'Register Commercial Account'}
+              ? 'Sign In'
+              : 'Create Account'}
           </button>
         </form>
 

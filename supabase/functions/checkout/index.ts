@@ -1,143 +1,130 @@
-// Supabase Edge Function: start Paystack transaction for a facilitated deal.
-// Secrets: PAYSTACK_SECRET_KEY, SITE_URL
+// Supabase Edge Function: initialize a buyer-authorized Paystack payment.
+// Required secrets: PAYSTACK_SECRET_KEY, SITE_URL, SUPABASE_URL,
+// SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  });
 
 serve(async (req) => {
+  const siteUrl = Deno.env.get('SITE_URL') || '';
+  const allowedOrigin = (() => {
+    try { return new URL(siteUrl).origin; } catch { return ''; }
+  })();
+  const requestOrigin = req.headers.get('origin') || '';
+  const corsOrigin = requestOrigin && requestOrigin === allowedOrigin ? requestOrigin : allowedOrigin;
+  const cors = {
+    'Access-Control-Allow-Origin': corsOrigin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405, cors);
+  if (requestOrigin && allowedOrigin && requestOrigin !== allowedOrigin) {
+    return json({ error: 'Origin not allowed' }, 403, cors);
+  }
 
   try {
-    const PAYSTACK_SECRET_KEY = Deno.env.get('PAYSTACK_SECRET_KEY');
-    const SITE_URL = Deno.env.get('SITE_URL') || 'http://localhost:5173';
-    const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-    const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const paystackSecret = Deno.env.get('PAYSTACK_SECRET_KEY');
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 
-    if (!PAYSTACK_SECRET_KEY) {
-      return new Response(JSON.stringify({ error: 'PAYSTACK_SECRET_KEY not set' }), {
-        status: 500,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
+    if (!paystackSecret || !supabaseUrl || !anonKey || !serviceRoleKey || !allowedOrigin) {
+      return json({ error: 'Payment service is not configured' }, 503, cors);
     }
 
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
-    }
+    if (!authHeader) return json({ error: 'Unauthorized' }, 401, cors);
 
-    const userClient = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    const userClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
     });
-    const { data: { user }, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
-    }
+    const { data: { user }, error: userError } = await userClient.auth.getUser();
+    if (userError || !user?.email) return json({ error: 'Unauthorized' }, 401, cors);
 
-    const body = await req.json();
-    const { transaction_id, email, amount, currency, callback_url } = body;
-    if (!transaction_id || !email || !amount) {
-      return new Response(JSON.stringify({ error: 'transaction_id, email, amount required' }), {
-        status: 400,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
-    }
+    const body = await req.json().catch(() => null);
+    const transactionId = typeof body?.transaction_id === 'string' ? body.transaction_id : '';
+    if (!transactionId) return json({ error: 'transaction_id is required' }, 400, cors);
 
-    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-    const { data: tx, error: txErr } = await admin
+    const admin = createClient(supabaseUrl, serviceRoleKey);
+    const { data: tx, error: txError } = await admin
       .from('transactions')
-      .select('*')
-      .eq('id', transaction_id)
-      .single();
+      .select('id,buyer_user_id,transaction_mode,lifecycle_stage,total_payable_amount,original_currency,transaction_reference')
+      .eq('id', transactionId)
+      .maybeSingle();
 
-    if (txErr || !tx) {
-      return new Response(JSON.stringify({ error: 'Transaction not found' }), {
-        status: 404,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
+    if (txError || !tx) return json({ error: 'Transaction not found' }, 404, cors);
+    if (tx.buyer_user_id !== user.id) return json({ error: 'Only the buyer can pay' }, 403, cors);
+    if (tx.transaction_mode !== 'facilitated') {
+      return json({ error: 'Direct deals cannot be paid through the platform' }, 400, cors);
     }
-    if (tx.buyer_user_id !== user.id) {
-      return new Response(JSON.stringify({ error: 'Only the buyer can pay' }), {
-        status: 403,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
-    }
-    if (tx.transaction_mode === 'direct') {
-      return new Response(JSON.stringify({ error: 'Direct deals are not paid through the platform' }), {
-        status: 400,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
+    if (!['agreement', 'payment_initiated'].includes(String(tx.lifecycle_stage))) {
+      return json({ error: 'This transaction is not ready for payment' }, 409, cors);
     }
 
-    // Paystack expects amount in subunits (kobo/cents)
-    const amountSubunit = Math.round(Number(amount) * 100);
-    const reference = `RVP-${tx.transaction_reference}-${Date.now()}`;
+    // Amount and currency are always loaded from the trusted transaction row.
+    // Never accept client-supplied amount, currency, email or callback URL.
+    const amount = Number(tx.total_payable_amount);
+    const currency = String(tx.original_currency || '').toUpperCase();
+    if (!Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency)) {
+      return json({ error: 'Transaction amount or currency is invalid' }, 422, cors);
+    }
+    const reference = `RVP-${tx.transaction_reference}-${crypto.randomUUID()}`;
 
-    const paystackRes = await fetch('https://api.paystack.co/transaction/initialize', {
+    const paystackResponse = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
+        Authorization: `Bearer ${paystackSecret}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        email,
-        amount: amountSubunit,
-        currency: (currency || tx.original_currency || 'KES').toUpperCase(),
+        email: user.email,
+        amount: Math.round(amount * 100),
+        currency,
         reference,
-        callback_url: callback_url || `${SITE_URL}/#/transactions`,
-        metadata: {
-          transaction_id,
-          buyer_id: user.id,
-          seller_id: tx.seller_user_id,
-          platform: 'ravenport',
-        },
+        callback_url: `${allowedOrigin}/#/transactions`,
+        metadata: { transaction_id: tx.id, buyer_id: user.id, platform: 'ravenport' },
       }),
     });
 
-    const paystackJson = await paystackRes.json();
-    if (!paystackJson.status) {
-      return new Response(JSON.stringify({ error: paystackJson.message || 'Paystack error' }), {
-        status: 502,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
+    const paystack = await paystackResponse.json();
+    if (!paystackResponse.ok || !paystack?.status || !paystack?.data?.authorization_url) {
+      return json({ error: paystack?.message || 'Payment provider initialization failed' }, 502, cors);
     }
 
-    await admin.from('transactions').update({
-      paystack_reference: reference,
-      lifecycle_stage: 'payment_initiated',
-    }).eq('id', transaction_id);
-
-    await admin.from('payment_attempts').insert({
+    const { error: attemptError } = await admin.from('payment_attempts').insert({
       user_id: user.id,
-      transaction_id,
-      amount: Number(amount),
-      currency: currency || tx.original_currency,
+      transaction_id: tx.id,
+      amount,
+      currency_code: currency,
       provider: 'paystack',
+      payment_method: 'paystack_checkout',
       provider_reference: reference,
       status: 'initiated',
     });
+    if (attemptError) {
+      return json({ error: 'Could not record payment attempt' }, 500, cors);
+    }
 
-    return new Response(
-      JSON.stringify({
-        authorization_url: paystackJson.data.authorization_url,
-        access_code: paystackJson.data.access_code,
-        reference,
-      }),
-      { headers: { ...cors, 'Content-Type': 'application/json' } }
-    );
-  } catch (e) {
-    return new Response(JSON.stringify({ error: String(e) }), {
-      status: 500,
-      headers: { ...cors, 'Content-Type': 'application/json' },
-    });
+    const { error: updateError } = await admin.from('transactions').update({
+      paystack_reference: reference,
+      lifecycle_stage: 'payment_initiated',
+    }).eq('id', tx.id).eq('buyer_user_id', user.id);
+    if (updateError) return json({ error: 'Could not update transaction payment state' }, 500, cors);
+
+    return json({
+      authorization_url: paystack.data.authorization_url,
+      access_code: paystack.data.access_code,
+      reference,
+    }, 200, cors);
+  } catch {
+    return json({ error: 'Unable to initialize payment' }, 500, cors);
   }
 });

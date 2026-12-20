@@ -146,13 +146,10 @@ export default function AdminPage({ user, notify }: Props) {
       <div className="p-6 max-w-xl space-y-3">
         <h2 className="text-xl font-semibold">Admin</h2>
         <p className="text-slate-600 text-sm">
-          Your account is not in <code className="bg-slate-100 px-1 rounded">platform_admins</code>.
-          After your first login, run in Supabase SQL Editor:
+          This account does not have administrator access. If you believe this is an error,
+          contact the platform administrator. Administrator permissions are assigned securely
+          by an authorized operator and cannot be granted from this screen.
         </p>
-        <pre className="bg-slate-900 text-slate-100 text-xs p-3 rounded-lg overflow-x-auto">
-{`insert into platform_admins (user_id)
-values ('${user.id}');`}
-        </pre>
       </div>
     );
   }
@@ -203,7 +200,7 @@ values ('${user.id}');`}
           </div>
         )}
         <p className="text-xs text-slate-400 mt-2">
-          Pay the seller off-platform (bank / Paystack transfer), then mark paid out here.
+          Complete and verify the seller payout through your approved payout channel before recording it here. This action does not transfer funds.
         </p>
       </section>
 

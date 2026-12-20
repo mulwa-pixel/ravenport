@@ -80,7 +80,7 @@ export async function createLiveListing(params: {
       unit_of_measure: params.unit,
       unit_price: params.unitPrice,
       original_currency: params.currency,
-      condition: 'Verified Offer',
+      condition: 'New',
       availability_status: 'available',
       origin_country_code: params.countryCode || 'KE',
       specs: {
@@ -230,6 +230,7 @@ export async function createLiveTransaction(params: {
       origin_country: 'KE',
       destination_country: 'KE',
       quantity: params.quantity || 1,
+      item_title: params.itemTitle,
     })
     .select()
     .single();

@@ -36,7 +36,7 @@ export default function AnalyticsPage({ user }: Props) {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-white mb-1">Analytics & Insights</h1>
-        <p className="text-slate-400 text-sm">Phase 7 — performance signals from your live marketplace activity.</p>
+        <p className="text-slate-400 text-sm">An overview of your marketplace activity.</p>
       </div>
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">

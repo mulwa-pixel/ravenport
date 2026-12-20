@@ -1,149 +1,79 @@
 # RAVENPORT
 
-International commercial marketplace & transaction facilitation network.  
-Suppliers list what they have, buyers post what they need, and both sides can negotiate, pay (facilitated), and track delivery in one place.
+RAVENPORT is an international commercial marketplace connecting buyers, suppliers and service providers. Users can publish supply listings, post procurement requests, communicate about opportunities and, where enabled, use facilitated transaction workflows.
 
-**Stack:** React · TypeScript · Vite · Tailwind CSS · Supabase (Auth, Postgres, Storage) · Paystack
+## Technology
 
----
+- React 18 + TypeScript
+- Vite
+- Tailwind CSS
+- Supabase Auth, PostgreSQL and Storage
+- Paystack payment initialization and webhook integration
 
-## Clean structure (this tree)
+## Local development
 
-```
-src/                 # React app only
-  components/
-  pages/             # Profile, Wallet, Disputes, Analytics, Admin
-  services/          # DB, storage, profile, payments helpers
-  lib/supabase.ts
-  types/
-  data/
-supabase/
-  migrations/        # 001–008 — run in order
-  functions/         # checkout, paystack-webhook
-public/              # terms.html, privacy.html
-```
-
-Nested legacy folders (`ravenport/`, `ravenport-react/`, `apps/`) were removed from this clean package. Keep only this layout on `main`.
-
----
-
-## Local run
+Requirements: Node.js 20 LTS (or a currently supported LTS release) and npm.
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
-# set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+```
+
+Set the public client configuration in `.env`:
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+VITE_SUPPORT_EMAIL=support@example.com
+VITE_PLATFORM_NAME=RAVENPORT
+```
+
+Then run:
+
+```bash
 npm run dev
 ```
 
-Without Supabase keys the UI runs in **demo mode** (browser localStorage).
+Without a valid Supabase configuration, the app does not load fabricated marketplace listings or persist demo records. Authentication, publishing and other account-backed actions require the live backend.
 
----
+## Production setup
 
-## Database setup (required for production)
+1. Create and configure the Supabase project.
+2. Review every SQL migration in `supabase/migrations/` against the target database before applying it. Apply migrations in the documented numeric order; do not run migrations blindly against an existing production database.
+3. Configure Supabase Auth redirect URLs and email confirmation settings.
+4. Configure Storage buckets and policies from `005_storage.sql`.
+5. Deploy the `checkout` and `paystack-webhook` Supabase Edge Functions.
+6. Set Edge Function secrets in Supabase: `PAYSTACK_SECRET_KEY`, `SITE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
+7. Configure Vercel environment variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (plus optional public support/branding values).
+8. Configure the Paystack webhook URL to point to the deployed `paystack-webhook` function. Disable JWT verification for that webhook only; signature validation is performed in the function.
+9. Run payment tests in Paystack test mode before enabling live keys.
 
-In Supabase → SQL Editor, run in order:
+Never put `PAYSTACK_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, database passwords, or other server secrets in `VITE_*` variables or client-side code. `VITE_*` values are bundled into the public browser application.
 
-1. `supabase/migrations/001_ravenport_core_schema.sql`
-2. `002_ravenport_auth_and_policies.sql`
-3. `003_ravenport_phases_3_to_7.sql`
-4. `004_ravenport_remaining.sql`
-5. `005_storage.sql`
-6. `006_orders_and_security.sql`
-7. `007_phases.sql`
-8. `008_business_ready.sql`  ← transaction mode, verification, disputes, admin
+## Demo data policy
 
-Then create Storage buckets (Dashboard → Storage):
+The public application starts with empty marketplace results. The previous hard-coded sample listings, wanted requests, transactions, shipment records and conversations have been removed from the runtime defaults. Do not reintroduce fictitious customer activity into production.
 
-| Bucket            | Public |
-|-------------------|--------|
-| listing-images    | Yes    |
-| dispute-evidence  | No     |
-| kyc-documents     | No     |
+For local UI development, use a separate non-production Supabase project and clearly marked test records. Never seed production with fabricated sellers, reviews, verification badges, transaction history or performance statistics.
 
-Apply the storage policies from `005_storage.sql` (and equivalent for the private buckets).
+`supabase/seed.sql` contains reference data (currencies, countries and roles), not customer listings. Review exchange rates before relying on them; the current values are static reference rates and are not a live FX feed.
 
-Optional: `supabase/seed.sql`
+## Payment and transaction limitations
 
----
+The current Paystack integration initializes a charge and records a successful payment event. This alone does **not** constitute regulated escrow, trust custody, split settlement or automatic seller payout. The Admin payout screen records an operator-confirmed payout; it does not transfer money. Do not describe funds as held in escrow or promise automatic release until the legal, regulatory, provider and operational arrangements are independently implemented and verified.
 
-## Paystack (facilitated payments)
+Before real-money launch, confirm the payment account's settlement model, permitted business activity, refund/dispute process, reconciliation, chargeback handling, seller payout controls and applicable Kenyan/international regulatory obligations with qualified advisers and the payment provider.
 
-1. Create a Paystack account; use **test keys** first.
-2. Deploy Edge Functions (`checkout`, `paystack-webhook`):
+## Legal documents
+
+Draft Terms and Privacy documents have been moved to `docs/legal-drafts/` so unfinished placeholder documents are not served as public policies. Have the documents completed and reviewed for the actual operating entity, jurisdictions, data flows, retention periods, fees, payment model and dispute process before publishing them.
+
+## Build and test
 
 ```bash
-# with Supabase CLI logged in
-supabase functions deploy checkout
-supabase functions deploy paystack-webhook
+npm ci
+npm run build
+npm run preview
 ```
 
-Or paste the code from `supabase/functions/*/index.ts` in the Dashboard → Edge Functions.
-
-3. Function secrets:
-
-- `PAYSTACK_SECRET_KEY`
-- `SITE_URL` (e.g. `https://your-app.vercel.app`)
-- (auto) `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`
-
-4. **paystack-webhook:** turn **OFF** “Verify JWT”.
-5. Paystack Dashboard → Settings → Webhooks:  
-   `https://YOUR_PROJECT.supabase.co/functions/v1/paystack-webhook`
-
-6. Test: create listing while signed in → another user starts **Facilitated** deal → Pay → webhook marks `payment_confirmed`.
-
----
-
-## Vercel deployment
-
-1. Import the GitHub repo in Vercel.
-2. Framework: Vite · Build: `npm run build` · Output: `dist`
-3. Environment variables:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-
-4. `vercel.json` already rewrites SPA routes to `index.html`.
-
----
-
-## Business flows (what this package enables)
-
-| Flow | Behaviour |
-|------|-----------|
-| Auth + profile | Auto profile on signup/login (`ensureUserProfile`) |
-| Listings + images | Seller id stored; images → Storage + `listing_images` |
-| Facilitated vs Direct | Facilitated uses Paystack + lifecycle; Direct is contact-only (no platform payment) |
-| Buyer ≠ seller | Transaction creation rejects same user / missing seller id |
-| Escrow-style lifecycle | agreement → payment_initiated → payment_confirmed → fulfilment → completion_confirmed → settled |
-| Disputes | Open case + evidence upload |
-| Identity verification | User submits docs; admin approves/rejects |
-| Admin panel | `platform_admins` row required; payouts mark settled; KYC queue |
-| Seller payout | Admin pays off-platform, then “Mark paid out” |
-
-After first login, make yourself admin:
-
-```sql
-insert into platform_admins (user_id) values ('YOUR_AUTH_USER_UUID');
-```
-
----
-
-## Legal
-
-`public/terms.html` and `public/privacy.html` are **drafts** with `[PLACEHOLDERS]`. Have a lawyer complete them before taking real fees or holding funds.
-
----
-
-## Security notes
-
-- Never commit `.env` or the service role key.
-- RLS is enabled on core tables; review policies before launch.
-- Paystack webhook must verify the signature (implemented in the function).
-- Do not expose service role to the browser.
-
----
-
-## License / ownership
-
-Your commercial project. Keep credentials private.
+The build command runs TypeScript checking before creating the production bundle.
