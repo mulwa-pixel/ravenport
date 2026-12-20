@@ -100,6 +100,7 @@ export const INITIAL_LISTINGS: MarketplaceListing[] = [
     countryCode: 'KE',
     countryName: 'Kenya',
     crossBorder: false,
+    sellerUserId: undefined, // demo: live listings get real id from DB
     sellerName: 'Highland Dairy Cooperative',
     sellerRoles: ['Farmer', 'Wholesale Producer'],
     verified: true,

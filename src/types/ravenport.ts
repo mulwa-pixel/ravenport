@@ -16,6 +16,7 @@ export type WorkflowType =
 
 export type CurrencyCode = 'KES' | 'USD' | 'EUR' | 'GBP' | 'UGX' | 'TZS' | 'AED';
 
+/** Transaction lifecycle (facilitated path). Independent of payment/fulfilment dimensions where possible. */
 export type LifecycleStage =
   | 'discovery'
   | 'enquiry'
@@ -26,7 +27,14 @@ export type LifecycleStage =
   | 'payment_confirmed'
   | 'fulfilment'
   | 'completion_confirmed'
-  | 'settled';
+  | 'settled'
+  | 'disputed'
+  | 'cancelled'
+  | 'refunded';
+
+export type TransactionMode = 'facilitated' | 'direct';
+
+export type VerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
 
 export type NavSection =
   | 'home'
@@ -40,7 +48,9 @@ export type NavSection =
   | 'wallet'
   | 'profile'
   | 'disputes'
-  | 'analytics';
+  | 'analytics'
+  | 'admin'
+  | 'payouts';
 
 export interface MarketplaceListing {
   id: string;
@@ -57,6 +67,8 @@ export interface MarketplaceListing {
   countryCode: string;
   countryName: string;
   crossBorder: boolean;
+  /** Critical: real seller id for facilitated deals */
+  sellerUserId?: string;
   sellerName: string;
   sellerRoles: string[];
   verified: boolean;
@@ -64,6 +76,7 @@ export interface MarketplaceListing {
   completedDeals: number;
   condition: string;
   specs: Record<string, string>;
+  imageUrls?: string[];
 }
 
 export interface WantedRequest {
@@ -93,6 +106,7 @@ export interface CommercialTransaction {
   counterparty: string;
   roleInDeal: 'Buyer' | 'Seller' | 'Transporter';
   workflowType: WorkflowType;
+  mode: TransactionMode;
   stage: LifecycleStage;
   originalAmount: number;
   originalCurrency: CurrencyCode;
@@ -100,6 +114,9 @@ export interface CommercialTransaction {
   platformFee: number;
   origin: string;
   destination: string;
+  buyerUserId?: string;
+  sellerUserId?: string;
+  listingId?: string;
   updatedAt: string;
   auditTrail: { time: string; event: string; actor: string }[];
 }
@@ -137,4 +154,15 @@ export interface NegotiationThread {
     offerTag?: string;
     timestamp: string;
   }[];
+}
+
+export interface UserProfileView {
+  userId: string;
+  fullName: string;
+  displayName: string;
+  countryCode: string;
+  preferredCurrency: CurrencyCode;
+  verificationStatus: VerificationStatus;
+  phone?: string;
+  bio?: string;
 }

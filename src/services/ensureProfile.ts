@@ -1,6 +1,9 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
-/** Creates the users and user_profiles rows after sign-in if they are missing. */
+/**
+ * Ensure a public.users + user_profiles row exists after auth.
+ * Safe to call on every login; uses upsert / conflict handling.
+ */
 export async function ensureUserProfile(params: {
   userId: string;
   email: string;
@@ -8,8 +11,13 @@ export async function ensureUserProfile(params: {
 }) {
   if (!isSupabaseConfigured || !supabase) return null;
 
-  // 1. users table (id must match auth.users)
-  const { error: userErr } = await supabase.from('users').upsert(
+  const fullName =
+    params.fullName?.trim() ||
+    params.email.split('@')[0] ||
+    'RAVENPORT Member';
+
+  // users table (id mirrors auth.users)
+  await supabase.from('users').upsert(
     {
       id: params.userId,
       email: params.email,
@@ -17,14 +25,10 @@ export async function ensureUserProfile(params: {
     },
     { onConflict: 'id' }
   );
-  if (userErr) {
-    console.warn('users upsert:', userErr.message);
-  }
 
-  // 2. profile
   const { data: existing } = await supabase
     .from('user_profiles')
-    .select('*')
+    .select('user_id, verification_status')
     .eq('user_id', params.userId)
     .maybeSingle();
 
@@ -34,20 +38,80 @@ export async function ensureUserProfile(params: {
     .from('user_profiles')
     .insert({
       user_id: params.userId,
-      full_name: params.fullName || params.email.split('@')[0],
+      full_name: fullName,
+      display_name: fullName,
       country_code: 'KE',
       preferred_currency: 'KES',
       preferred_language: 'en',
       verification_status: 'unverified',
-      reputation_score: 5.0,
-      completed_transactions_count: 0,
     })
     .select()
     .single();
 
   if (error) {
-    console.warn('profile insert:', error.message);
-    return null;
+    // Race: another tab may have created it
+    const { data: again } = await supabase
+      .from('user_profiles')
+      .select('*')
+      .eq('user_id', params.userId)
+      .maybeSingle();
+    return again;
   }
+  return data;
+}
+
+export async function fetchUserProfile(userId: string) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('user_profiles')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) return null;
+  return data;
+}
+
+export async function updateUserProfile(
+  userId: string,
+  patch: Record<string, unknown>
+) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('user_profiles')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+/** Submit identity verification request (stores metadata; admin reviews). */
+export async function submitIdentityVerification(params: {
+  userId: string;
+  documentType: string;
+  documentUrl?: string;
+  notes?: string;
+}) {
+  if (!isSupabaseConfigured || !supabase) return null;
+
+  await supabase.from('user_profiles').update({
+    verification_status: 'pending',
+    verification_submitted_at: new Date().toISOString(),
+  }).eq('user_id', params.userId);
+
+  const { data, error } = await supabase
+    .from('verification_requests')
+    .insert({
+      user_id: params.userId,
+      document_type: params.documentType,
+      document_url: params.documentUrl || null,
+      notes: params.notes || null,
+      status: 'pending',
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
   return data;
 }

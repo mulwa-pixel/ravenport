@@ -1,78 +1,93 @@
-import { MarketplaceListing, WantedRequest } from '../types/ravenport';
+import type { MarketplaceListing, WantedRequest } from '../types/ravenport';
 
-export interface OpportunityMatch {
-  wanted: WantedRequest;
-  listing: MarketplaceListing;
+export const COUNTRY_COMPLIANCE_RULES: Record<string, string[]> = {
+  KE: ['KRA PIN recommended for B2B', 'Import permits for restricted goods'],
+  UG: ['URA compliance for cross-border'],
+  TZ: ['TRA documentation for commercial imports'],
+  RW: ['RRA processes for EAC goods'],
+};
+
+export type OpportunityMatch = {
+  listingId: string;
+  wantedId: string;
   score: number;
   reasons: string[];
-}
+};
 
+/**
+ * Simple matching: department + keyword overlap + budget vs unit price heuristic.
+ * Improve later with embeddings / category attributes.
+ */
 export function computeOpportunityMatches(
-  wantedList: WantedRequest[],
-  listings: MarketplaceListing[]
+  listings: MarketplaceListing[],
+  wanted: WantedRequest[],
+  limit = 20
 ): OpportunityMatch[] {
-  const matches: OpportunityMatch[] = [];
+  const results: OpportunityMatch[] = [];
 
-  for (const w of wantedList) {
+  for (const w of wanted) {
+    if (w.status === 'fulfilled') continue;
+    const wTokens = tokenize(`${w.title} ${w.qualitySpecs}`);
+
     for (const l of listings) {
-      let score = 0;
+      if (l.quantityAvailable <= 0) continue;
       const reasons: string[] = [];
+      let score = 0;
 
-      if (w.department === l.department) {
-        score += 45;
-        reasons.push(`Department match (${l.department})`);
-      }
-      if (l.quantityAvailable >= w.desiredQuantity) {
-        score += 25;
-        reasons.push(`Sufficient supply (${l.quantityAvailable} ${l.unit} available)`);
-      }
-      if (l.countryCode === 'KE' || l.crossBorder) {
-        score += 15;
-        reasons.push('Corridor & compliance eligible');
-      }
-      const wKeywords = w.title.toLowerCase().split(/\W+/).filter((t) => t.length > 4);
-      const lText = `${l.title} ${l.description}`.toLowerCase();
-      const keywordHits = wKeywords.filter((kw) => lText.includes(kw));
-      if (keywordHits.length > 0) {
-        score += Math.min(15, keywordHits.length * 5);
-        reasons.push(`Spec keywords: ${keywordHits.slice(0, 3).join(', ')}`);
+      if (l.department === w.department) {
+        score += 40;
+        reasons.push('Same department');
       }
 
-      if (score >= 45) {
-        matches.push({ wanted: w, listing: l, score, reasons });
+      const lTokens = tokenize(`${l.title} ${l.description} ${Object.values(l.specs || {}).join(' ')}`);
+      const overlap = intersectionSize(wTokens, lTokens);
+      if (overlap > 0) {
+        score += Math.min(40, overlap * 8);
+        reasons.push(`${overlap} keyword match${overlap > 1 ? 'es' : ''}`);
+      }
+
+      if (w.targetBudget > 0 && l.unitPrice > 0) {
+        const line = l.unitPrice * Math.min(l.quantityAvailable, w.desiredQuantity);
+        if (line <= w.targetBudget * 1.15) {
+          score += 15;
+          reasons.push('Within budget band');
+        } else if (line <= w.targetBudget * 1.4) {
+          score += 5;
+          reasons.push('Near budget');
+        }
+      }
+
+      if (w.deliveryLocation && l.location) {
+        const sameCity =
+          w.deliveryLocation.toLowerCase().includes(l.location.toLowerCase().split(',')[0]) ||
+          l.location.toLowerCase().includes(w.deliveryLocation.toLowerCase().split(',')[0]);
+        if (sameCity) {
+          score += 10;
+          reasons.push('Location proximity');
+        }
+      }
+
+      if (score >= 25) {
+        results.push({ listingId: l.id, wantedId: w.id, score, reasons });
       }
     }
   }
 
-  return matches.sort((a, b) => b.score - a.score);
+  return results.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
-export const COUNTRY_COMPLIANCE_RULES: {
-  country: string;
-  code: string;
-  currency: string;
-  payments: string;
-  complianceNote: string;
-}[] = [
-  {
-    country: 'Kenya (Initial Launch Hub)',
-    code: 'KE',
-    currency: 'KES',
-    payments: 'M-Pesa Daraja, PesaLink, Licensed Bank Escrow',
-    complianceNote: 'KEPHIS / KEBS standards for agricultural & industrial goods; DPA 2019 data protection.',
-  },
-  {
-    country: 'Uganda & Tanzania (EAC Corridor)',
-    code: 'EAC',
-    currency: 'UGX / TZS',
-    payments: 'Mobile Money Interoperability, Flutterwave, Regional RTGS',
-    complianceNote: 'EAC Customs Union origin rules & simplified cross-border trade documentation.',
-  },
-  {
-    country: 'UAE, UK, US & International',
-    code: 'INT',
-    currency: 'USD / EUR / GBP / AED',
-    payments: 'Licensed Card PSP, SWIFT / Escrowed Commercial Settlement',
-    complianceNote: 'Country-aware import/export restrictions, AML/KYC checks & tax rules enforced per jurisdiction.',
-  },
-];
+function tokenize(s: string): Set<string> {
+  return new Set(
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length > 2)
+  );
+}
+
+function intersectionSize(a: Set<string>, b: Set<string>): number {
+  let n = 0;
+  for (const x of a) if (b.has(x)) n++;
+  return n;
+}

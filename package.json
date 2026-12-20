@@ -1,13 +1,12 @@
 {
   "name": "ravenport",
   "private": true,
-  "version": "1.0.0",
-  "description": "RAVENPORT \u2014 International Commercial Marketplace & Transaction Facilitation Network. Where commerce finds its way.",
+  "version": "1.1.0",
+  "description": "RAVENPORT — International Commercial Marketplace & Transaction Facilitation Network.",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -27,6 +27,7 @@ import ProfilePage from './pages/ProfilePage';
 import WalletPage from './pages/WalletPage';
 import DisputesPage from './pages/DisputesPage';
 import AnalyticsPage from './pages/AnalyticsPage';
+import AdminPage from './pages/AdminPage';
 import { ensureUserProfile } from './services/ensureProfile';
 import ListingImageUpload from './components/ListingImageUpload';
 import { attachListingImages } from './services/storage';
@@ -49,6 +50,7 @@ import {
   MarketplaceListing,
   NavSection,
   NegotiationThread,
+  TransactionMode,
   WantedRequest,
 } from './types/ravenport';
 import { AuthModal } from './components/AuthModal';
@@ -65,6 +67,7 @@ import {
   updateLiveTransactionStage,
   createLiveMessage,
   createLiveOffer,
+  startPaystackCheckout,
 } from './services/ravenportDb';
 import { computeOpportunityMatches, COUNTRY_COMPLIANCE_RULES } from './services/ravenportIntelligence';
 import type { User } from '@supabase/supabase-js';
@@ -255,16 +258,28 @@ export default function App() {
 
     if (currentUser) {
       try {
+        const sellerId = listing.sellerUserId;
+        if (!sellerId) {
+          notify('This listing has no seller account linked. Seller must publish while signed in.');
+          return;
+        }
+        if (sellerId === currentUser.id) {
+          notify('You cannot buy your own listing.');
+          return;
+        }
         const dbTx = await createLiveTransaction({
           buyerUserId: currentUser.id,
-          sellerUserId: currentUser.id,
+          sellerUserId: sellerId,
+          listingId: listing.id,
           workflowType: listing.workflowType,
+          mode: 'facilitated',
           currency: listing.originalCurrency,
           subtotal,
           platformFee: fee,
           origin: listing.location,
           destination: 'Nairobi Commercial Hub, Kenya',
           itemTitle: listing.title,
+          quantity: qty,
         });
         if (dbTx) {
           persistedId = String(dbTx.id);
@@ -282,6 +297,7 @@ export default function App() {
       counterparty: listing.sellerName,
       roleInDeal: 'Buyer',
       workflowType: listing.workflowType,
+      mode: 'facilitated' as const,
       stage: 'agreement',
       originalAmount: subtotal,
       originalCurrency: listing.originalCurrency,
@@ -652,7 +668,8 @@ export default function App() {
     { id: 'logistics', label: 'Logistics', icon: <Truck className="w-4 h-4" /> },
     { id: 'wallet', label: 'Wallet', icon: <Wallet className="w-4 h-4" /> },
     { id: 'disputes', label: 'Disputes', icon: <Scale className="w-4 h-4" /> },
-    { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'analytics', label: 'Analytics'},
+    { key: 'admin' as NavSection, label: 'Admin', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'profile', label: 'Profile', icon: <UserCheck className="w-4 h-4" /> },
   ];
 
