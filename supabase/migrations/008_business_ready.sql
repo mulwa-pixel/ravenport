@@ -57,33 +57,29 @@ CREATE POLICY "Users manage own verification requests"
   WITH CHECK (auth.uid() = user_id);
 
 -- Disputes
-CREATE TABLE IF NOT EXISTS disputes (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  transaction_id UUID REFERENCES transactions(id),
-  order_item_id BIGINT,
-  opened_by UUID NOT NULL REFERENCES users(id),
-  reason TEXT NOT NULL,
-  status TEXT DEFAULT 'open' CHECK (status IN ('open', 'under_review', 'resolved_buyer', 'resolved_seller', 'closed')),
-  resolution_notes TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  resolved_at TIMESTAMPTZ
-);
+-- disputes table already defined in 001/004 with opened_by_user_id
+ALTER TABLE disputes ADD COLUMN IF NOT EXISTS reason TEXT;
+ALTER TABLE disputes ADD COLUMN IF NOT EXISTS resolution_notes TEXT;
+ALTER TABLE disputes ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ;
+ALTER TABLE disputes ADD COLUMN IF NOT EXISTS order_item_id BIGINT;
 ALTER TABLE disputes ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Parties view related disputes" ON disputes;
-CREATE POLICY "Parties view related disputes"
+DROP POLICY IF EXISTS "Users see own disputes" ON disputes;
+DROP POLICY IF EXISTS "Users open disputes" ON disputes;
+DROP POLICY IF EXISTS "Users open disputes on own txs" ON disputes;
+CREATE POLICY "Users see own disputes"
   ON disputes FOR SELECT
   USING (
-    auth.uid() = opened_by
+    auth.uid() = opened_by_user_id
     OR EXISTS (
       SELECT 1 FROM transactions t
       WHERE t.id = disputes.transaction_id
         AND (t.buyer_user_id = auth.uid() OR t.seller_user_id = auth.uid())
     )
   );
-DROP POLICY IF EXISTS "Users open disputes" ON disputes;
 CREATE POLICY "Users open disputes"
   ON disputes FOR INSERT
-  WITH CHECK (auth.uid() = opened_by);
+  WITH CHECK (auth.uid() = opened_by_user_id);
 
 CREATE TABLE IF NOT EXISTS dispute_evidence (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

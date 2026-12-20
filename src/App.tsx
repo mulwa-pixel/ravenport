@@ -668,8 +668,8 @@ export default function App() {
     { id: 'logistics', label: 'Logistics', icon: <Truck className="w-4 h-4" /> },
     { id: 'wallet', label: 'Wallet', icon: <Wallet className="w-4 h-4" /> },
     { id: 'disputes', label: 'Disputes', icon: <Scale className="w-4 h-4" /> },
-    { id: 'analytics', label: 'Analytics'},
-    { key: 'admin' as NavSection, label: 'Admin', icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'admin', label: 'Admin', icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'profile', label: 'Profile', icon: <UserCheck className="w-4 h-4" /> },
   ];
 
@@ -1043,18 +1043,18 @@ export default function App() {
                   </span>
                 </div>
                 <div className="space-y-2.5">
-                  {computeOpportunityMatches(wantedRequests, listings)
+                  {computeOpportunityMatches(listings, wantedRequests)
                     .slice(0, 3)
                     .map((m, idx) => (
-                      <div key={idx} className="p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                      <div key={`${m.listingId}-${m.wantedId}-${idx}`} className="p-3 rounded-xl border border-slate-200 text-xs space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-900">{m.listing.title}</span>
+                          <span className="font-bold text-slate-900">{m.listing?.title ?? 'Listing'}</span>
                           <span className="font-mono font-bold text-emerald-700">{m.score}% fit</span>
                         </div>
                         <p className="text-slate-600">
-                          Matches Request: <strong>{m.wanted.title}</strong>
+                          Matches Request: <strong>{m.wanted?.title ?? 'Wanted'}</strong>
                         </p>
-                        <p className="text-[11px] text-slate-500">{m.reasons.join(' • ')}</p>
+                        <p className="text-[11px] text-slate-500">{(m.reasons || []).join(' • ')}</p>
                       </div>
                     ))}
                 </div>

@@ -28,7 +28,7 @@ export default function DisputesPage({ user, notify }: Props) {
     const { data } = await supabase
       .from('disputes')
       .select('*')
-      .eq('opened_by', user.id)
+      .eq('opened_by_user_id', user.id)
       .order('created_at', { ascending: false });
     setDisputes((data as Dispute[]) || []);
   };
@@ -52,7 +52,7 @@ export default function DisputesPage({ user, notify }: Props) {
       const { data: dispute, error } = await supabase
         .from('disputes')
         .insert({
-          opened_by: user.id,
+          opened_by_user_id: user.id,
           reason: reason.trim(),
           transaction_id: transactionId || null,
           status: 'open',
@@ -66,7 +66,7 @@ export default function DisputesPage({ user, notify }: Props) {
         await supabase.from('dispute_evidence').insert(
           urls.map((storage_url) => ({
             dispute_id: dispute.id,
-            uploaded_by: user.id,
+            submitted_by_user_id: user.id,
             storage_url,
           }))
         );
